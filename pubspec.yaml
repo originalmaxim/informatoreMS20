@@ -1,0 +1,52 @@
+name: informatoreMS20
+description: "A new Flutter project."
+publish_to: 'none'
+version: 1.0.0+1
+
+environment:
+  sdk: ^3.11.0
+
+dependencies:
+  flutter:
+    sdk: flutter
+  cupertino_icons: ^1.0.8
+
+  # State management
+  flutter_riverpod: ^2.6.1
+
+  # Backend: PostgREST, Auth, Realtime
+  supabase_flutter: ^2.18.3
+
+  # Cache e coda locale (SQLite). Versioni fissate senza `^`: le successive
+  # richiedono Dart 3.12, mentre il progetto usa Dart 3.11.
+  sqflite: 2.4.2+1
+  sqflite_common_ffi: 2.4.0+3
+  path: ^1.9.1
+
+  # Riconoscere http.ClientException come errore di rete
+  http: ^1.6.0
+
+  # UI / Calendario
+  table_calendar: ^3.2.0
+  flutter_slidable: ^4.0.0
+  intl: ^0.20.0
+
+  # Utilità
+  uuid: ^4.5.0
+  equatable: ^2.0.0
+  connectivity_plus: ^6.0.0
+
+  # Excel export
+  excel: ^2.1.0
+  path_provider: ^2.1.0
+  file_saver: ^0.4.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  integration_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+flutter:
+  uses-material-design: true

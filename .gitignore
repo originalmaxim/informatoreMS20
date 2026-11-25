@@ -1,0 +1,70 @@
+# Miscellaneous
+*.class
+*.log
+*.pyc
+*.swp
+.DS_Store
+.atom/
+.build/
+.buildlog/
+.history
+.svn/
+.swiftpm/
+migrate_working_dir/
+
+# IntelliJ related
+*.iml
+*.ipr
+*.iws
+.idea/
+
+# The .vscode folder contains launch configuration and tasks you configure in
+# VS Code which you may wish to be included in version control, so this line
+# is commented out by default.
+#.vscode/
+
+# Flutter/Dart/Pub related
+**/doc/api/
+**/ios/Flutter/.last_build_id
+.dart_tool/
+.flutter-plugins-dependencies
+.pub-cache/
+.pub/
+/build/
+/coverage/
+
+# Symbolication related
+app.*.symbols
+
+# Obfuscation related
+app.*.map.json
+
+# Android Studio will place build artifacts here
+/android/app/debug
+/android/app/profile
+/android/app/release
+
+# Chiave pubblica Supabase (modello versionato: env.example.json)
+/env.json
+
+# Local Claude Code settings (contengono path assoluti della macchina)
+.claude/settings.local.json
+
+# Dati del database: fogli Excel di input/export e cache di geocodifica.
+# Contengono i dati reali dei medici (nomi, indirizzi, telefoni): non versionare.
+*.xlsx
+*.xls
+*.csv
+/scripts/geocode_cache.json
+
+# Rete di sicurezza per le credenziali (le regole specifiche stanno nei
+# .gitignore annidati: scripts/.gitignore, scripts/supabase/.gitignore)
+.env
+.env.*
+*.key.json
+serviceAccountKey*.json
+
+# File del database locale (cache di lettura dell'app) e backup manuali
+*.sqlite
+*.sqlite3
+*.db

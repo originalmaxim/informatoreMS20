@@ -1,0 +1,25 @@
+# Service account key (NON committare per sicurezza)
+serviceAccountKey.json
+service-account*.json
+*.key.json
+
+# Fogli Excel di input/export (contengono dati del DB) e cache di geocodifica
+*.xlsx
+*.xls
+*.csv
+geocode_cache.json
+
+# Cache Python
+__pycache__/
+*.pyc
+*.pyo
+
+# Ambiente virtuale
+venv/
+.venv/
+env/
+
+# IDE
+.vscode/
+.idea/
+*.swp

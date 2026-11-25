@@ -1,0 +1,366 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:informatoreMS20/core/extensions/date_time_extension.dart';
+import 'package:informatoreMS20/core/extensions/specializzazione_extension.dart';
+import 'package:informatoreMS20/core/models/distretto.dart';
+import 'package:informatoreMS20/core/models/medico.dart';
+import 'package:informatoreMS20/core/models/zona.dart';
+import 'package:informatoreMS20/presentation/providers/calendario_provider.dart';
+import 'package:informatoreMS20/presentation/providers/distretto_provider.dart';
+import 'package:informatoreMS20/presentation/providers/distretti_selezionati_provider.dart';
+import 'package:informatoreMS20/presentation/providers/medici_provider.dart';
+import 'package:informatoreMS20/presentation/providers/specializzazione_provider.dart';
+import 'package:informatoreMS20/presentation/providers/zone_provider.dart';
+import 'package:informatoreMS20/presentation/providers/zone_selezionate_provider.dart';
+import 'package:informatoreMS20/presentation/providers/area_provider.dart';
+import 'package:informatoreMS20/presentation/widgets/triple_filter_row.dart';
+import 'medico_edit_screen.dart';
+
+enum OrdinamentoMedico { alfabetico, prossimaVisita, distretto }
+
+final ordinamentoMedicoProvider = StateProvider<OrdinamentoMedico>((ref) => OrdinamentoMedico.alfabetico);
+
+class MediciListScreen extends ConsumerStatefulWidget {
+  const MediciListScreen({super.key});
+
+  @override
+  ConsumerState<MediciListScreen> createState() => _MediciListScreenState();
+}
+
+class _MediciListScreenState extends ConsumerState<MediciListScreen> {
+  final TextEditingController _searchController = TextEditingController();
+  String _searchQuery = '';
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final mediciAsync = ref.watch(mediciProvider);
+    final ordinamento = ref.watch(ordinamentoMedicoProvider);
+    // Mappe memoizzate: calcolate una volta per render, condivise
+    // tra ricerca, ordinamento, filtro e costruzione dei tile.
+    final zonaPerMedico = ref.watch(zonaPerMedicoProvider);
+    final distrettoPerMedico = ref.watch(distrettoPerMedicoProvider);
+    final zoneMap = ref.watch(zonaByIdProvider);
+    final prossimeVisite = ref.watch(prossimeVisiteProvider);
+
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Medici'),
+        centerTitle: true,
+        actions: [
+          PopupMenuButton<OrdinamentoMedico>(
+            icon: const Icon(Icons.sort),
+            onSelected: (value) {
+              ref.read(ordinamentoMedicoProvider.notifier).state = value;
+            },
+            itemBuilder: (context) => [
+              const PopupMenuItem(
+                value: OrdinamentoMedico.alfabetico,
+                child: Text('Ordine alfabetico'),
+              ),
+              const PopupMenuItem(
+                value: OrdinamentoMedico.prossimaVisita,
+                child: Text('Per prossima visita'),
+              ),
+              const PopupMenuItem(
+                value: OrdinamentoMedico.distretto,
+                child: Text('Per distretto'),
+              ),
+            ],
+          ),
+          IconButton(
+            icon: const Icon(Icons.add),
+            onPressed: () {
+              Navigator.of(context).push(
+                MaterialPageRoute(builder: (_) => const MedicoEditScreen()),
+              );
+            },
+          ),
+        ],
+      ),
+      body: Column(
+        children: [
+          // Barra di ricerca
+          _buildSearchBar(),
+          // Filtri distretto / zona / area
+          const TripleFilterRow(),
+          const Divider(height: 1),
+          // Lista medici
+          Expanded(
+            child: mediciAsync.when(
+              data: (medici) {
+                final mediciFiltrati = _filtraMedici(medici);
+
+                if (mediciFiltrati.isEmpty) {
+                  return _emptyState(context);
+                }
+
+                final mediciOrdinati = _ordinaMedici(
+                  mediciFiltrati,
+                  distrettoPerMedico,
+                  zonaPerMedico,
+                  prossimeVisite,
+                  ordinamento,
+                  zoneMap,
+                );
+
+                return ListView.builder(
+                  padding: const EdgeInsets.all(16),
+                  itemCount: mediciOrdinati.length,
+                  itemBuilder: (context, index) {
+                    final medico = mediciOrdinati[index];
+                    return _buildMedicoTile(context, medico, ref);
+                  },
+                );
+              },
+              loading: () => const Center(child: CircularProgressIndicator()),
+              error: (err, _) => Center(child: Text('Errore: $err')),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildSearchBar() {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+      child: TextField(
+        controller: _searchController,
+        onChanged: (v) => setState(() => _searchQuery = v.trim().toLowerCase()),
+        decoration: InputDecoration(
+          hintText: 'Cerca medico, indirizzo, zona, area, telefono...',
+          prefixIcon: const Icon(Icons.search_rounded),
+          suffixIcon: _searchQuery.isNotEmpty
+              ? IconButton(
+                  icon: const Icon(Icons.close_rounded),
+                  tooltip: 'Pulisci',
+                  onPressed: () {
+                    _searchController.clear();
+                    setState(() => _searchQuery = '');
+                  },
+                )
+              : null,
+          filled: true,
+          fillColor: Theme.of(context).colorScheme.surfaceContainerHighest,
+          contentPadding: const EdgeInsets.symmetric(vertical: 0),
+          border: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(28),
+            borderSide: BorderSide.none,
+          ),
+          enabledBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(28),
+            borderSide: BorderSide.none,
+          ),
+          focusedBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(28),
+            borderSide: BorderSide(color: Theme.of(context).colorScheme.primary, width: 1.5),
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// Filtra i medici in base a ricerca, distretti, zone e aree selezionate.
+  List<Medico> _filtraMedici(List<Medico> medici) {
+    final distrettiSelezionati = ref.watch(distrettiSelezionatiProvider);
+    final zoneSelezionate = ref.watch(zoneSelezionateProvider);
+    final areeSelezionate = ref.watch(areeSelezionateProvider);
+    final fasciaPrincipaleMap = ref.watch(fasciaPrincipaleProvider);
+    final zoneMap = ref.watch(zonaByIdProvider);
+    final areaById = ref.watch(areaByIdProvider);
+
+    Iterable<Medico> result = medici;
+
+    // Filtro per distretti (usa la mappa O(1))
+    if (distrettiSelezionati.isNotEmpty) {
+      result = result.where((m) {
+        final fascia = fasciaPrincipaleMap[m.id];
+        return fascia != null && distrettiSelezionati.contains(fascia.distrettoId);
+      });
+    }
+
+    // Filtro per zone (usa la mappa O(1))
+    if (zoneSelezionate.isNotEmpty) {
+      result = result.where((m) {
+        final fascia = fasciaPrincipaleMap[m.id];
+        return fascia != null && zoneSelezionate.contains(fascia.zonaId);
+      });
+    }
+
+    // Filtro per aree (usa la mappa O(1))
+    if (areeSelezionate.isNotEmpty) {
+      result = result.where((m) {
+        final fascia = fasciaPrincipaleMap[m.id];
+        return fascia != null &&
+            fascia.idArea != null &&
+            areeSelezionate.contains(fascia.idArea);
+      });
+    }
+
+    // Filtro ricerca testo
+    if (_searchQuery.isNotEmpty) {
+      result = result.where((m) {
+        final fascia = fasciaPrincipaleMap[m.id];
+        final zona = fascia != null ? zoneMap[fascia.zonaId] : null;
+        final area =
+            fascia?.idArea != null ? areaById[fascia!.idArea]?.nome ?? '' : '';
+        final haystack = [
+          m.nome,
+          m.telefono ?? '',
+          fascia?.struttura ?? '',
+          fascia?.indirizzo ?? '',
+          zona?.nome ?? '',
+          area,
+        ].join(' ').toLowerCase();
+        return haystack.contains(_searchQuery);
+      });
+    }
+
+    return result.toList();
+  }
+
+  /// Ordina i medici usando le mappe memoizzate passate dal build().
+  List<Medico> _ordinaMedici(
+    List<Medico> medici,
+    Map<String, Distretto> distrettoPerMedico,
+    Map<String, String> zonaPerMedico,
+    Map<String, DateTime?> prossimeVisite,
+    OrdinamentoMedico ordinamento,
+    Map<String, Zona> zoneMap,
+  ) {
+    final result = List<Medico>.from(medici);
+
+    switch (ordinamento) {
+      case OrdinamentoMedico.alfabetico:
+        result.sort((a, b) => a.nomeCompleto.compareTo(b.nomeCompleto));
+      case OrdinamentoMedico.prossimaVisita:
+        result.sort((a, b) {
+          final aVisita = prossimeVisite[a.id];
+          final bVisita = prossimeVisite[b.id];
+          if (aVisita == null && bVisita == null) return 0;
+          if (aVisita == null) return 1;
+          if (bVisita == null) return -1;
+          return aVisita.compareTo(bVisita);
+        });
+      case OrdinamentoMedico.distretto:
+        result.sort((a, b) {
+          final aDistretto = distrettoPerMedico[a.id]?.campoDescrittivo ?? '';
+          final bDistretto = distrettoPerMedico[b.id]?.campoDescrittivo ?? '';
+          return aDistretto.compareTo(bDistretto);
+        });
+    }
+
+    return result;
+  }
+
+  Widget _emptyState(BuildContext context) {
+    final distrettiSelezionati = ref.watch(distrettiSelezionatiProvider);
+    final zoneSelezionate = ref.watch(zoneSelezionateProvider);
+    final areeSelezionate = ref.watch(areeSelezionateProvider);
+
+    final bool hasFiltri = distrettiSelezionati.isNotEmpty ||
+        zoneSelezionate.isNotEmpty ||
+        areeSelezionate.isNotEmpty ||
+        _searchQuery.isNotEmpty;
+
+    return Center(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(
+            hasFiltri ? Icons.search_off_rounded : Icons.medical_services_outlined,
+            size: 64,
+            color: Colors.grey.shade400,
+          ),
+          const SizedBox(height: 16),
+          Text(
+            hasFiltri ? 'Nessun medico trovato' : 'Nessun medico registrato',
+            style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                  color: Colors.grey.shade500,
+                ),
+          ),
+          if (hasFiltri) ...[
+            const SizedBox(height: 4),
+            Text(
+              'Prova a modificare i filtri',
+              style: TextStyle(color: Colors.grey.shade500, fontSize: 13),
+            ),
+            const SizedBox(height: 12),
+            TextButton.icon(
+              onPressed: () {
+                ref.read(distrettiSelezionatiProvider.notifier).clearAll();
+                ref.read(zoneSelezionateProvider.notifier).clearAll();
+                ref.read(areeSelezionateProvider.notifier).clearAll();
+                _searchController.clear();
+                setState(() => _searchQuery = '');
+              },
+              icon: const Icon(Icons.refresh_rounded),
+              label: const Text('Reset filtri'),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildMedicoTile(
+    BuildContext context,
+    Medico medico,
+    WidgetRef ref,
+  ) {
+    // Lookup O(1) nelle mappe memoizzate
+    final zoneMap = ref.read(zonaByIdProvider);
+    final distrettoMap = ref.read(distrettoByCodiceProvider);
+    final specializzazioniMap = ref.read(specializzazioneByIdProvider);
+    final specializzazione = specializzazioniMap[medico.specializzazioneId];
+    final prossimaVisita = ref.read(prossimaVisitaPerMedicoProvider(medico.id));
+    final fasciaPrincipale = ref.read(fasciaPrincipaleProvider)[medico.id];
+    final zona = fasciaPrincipale != null ? zoneMap[fasciaPrincipale.zonaId] : null;
+    final distretto = fasciaPrincipale != null
+        ? distrettoMap[fasciaPrincipale.distrettoId]
+        : null;
+
+    return Card(
+      margin: const EdgeInsets.only(bottom: 12),
+      child: ListTile(
+        leading: CircleAvatar(
+          backgroundColor: Theme.of(context).colorScheme.primaryContainer,
+          child: Icon(
+            specializzazione?.iconaSpecializzazione ?? Icons.local_hospital,
+            color: Theme.of(context).colorScheme.onPrimaryContainer,
+          ),
+        ),
+        title: Text(
+          medico.nomeCompleto,
+          style: const TextStyle(fontWeight: FontWeight.w600),
+        ),
+        subtitle: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(specializzazione?.nome ?? 'Specializzazione sconosciuta'),
+            Text('Distretto: ${distretto?.descrizione ?? 'Sconosciuto'}'),
+            Text('Zona: ${zona?.nome ?? 'Sconosciuta'}'),
+            if (fasciaPrincipale?.struttura != null && fasciaPrincipale!.struttura!.isNotEmpty)
+              Text('Struttura: ${fasciaPrincipale.struttura}'),
+            if (prossimaVisita != null)
+              Text('Prossima visita: ${prossimaVisita.formatItalia()}'),
+          ],
+        ),
+        trailing: const Icon(Icons.chevron_right),
+        onTap: () {
+          Navigator.of(context).push(
+            MaterialPageRoute(
+              builder: (_) => MedicoEditScreen(medico: medico),
+            ),
+          );
+        },
+      ),
+    );
+  }
+}
