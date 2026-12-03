@@ -1,17 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:informatoreMS20/core/extensions/date_time_extension.dart';
-import 'package:informatoreMS20/core/extensions/specializzazione_extension.dart';
 import 'package:informatoreMS20/core/models/calendario_appuntamento.dart';
 import 'package:informatoreMS20/core/models/fascia_oraria.dart';
 import 'package:informatoreMS20/core/models/medico.dart';
-import 'package:informatoreMS20/core/models/specializzazione.dart';
-import 'package:informatoreMS20/core/models/zona.dart';
 import 'package:informatoreMS20/data/remote/data_errors.dart';
 import 'package:informatoreMS20/presentation/providers/medici_provider.dart';
-import 'package:informatoreMS20/presentation/providers/zone_provider.dart';
+import 'package:informatoreMS20/presentation/providers/distretto_provider.dart';
 import 'package:informatoreMS20/presentation/providers/calendario_provider.dart';
 import 'package:informatoreMS20/presentation/providers/specializzazione_provider.dart';
+import 'package:informatoreMS20/presentation/widgets/appuntamento_riga.dart';
 import 'appuntamento_edit_screen.dart';
 import 'package:uuid/uuid.dart';
 
@@ -21,18 +19,22 @@ class AppuntamentiConcordatiScreen extends ConsumerStatefulWidget {
   const AppuntamentiConcordatiScreen({super.key});
 
   @override
-  ConsumerState<AppuntamentiConcordatiScreen> createState() => _AppuntamentiConcordatiScreenState();
+  ConsumerState<AppuntamentiConcordatiScreen> createState() =>
+      _AppuntamentiConcordatiScreenState();
 }
 
-class _AppuntamentiConcordatiScreenState extends ConsumerState<AppuntamentiConcordatiScreen> {
+class _AppuntamentiConcordatiScreenState
+    extends ConsumerState<AppuntamentiConcordatiScreen> {
   final TextEditingController _searchController = TextEditingController();
   String _searchQuery = '';
 
   /// Filtro per stato: null = tutti, altrimenti stato specifico.
   StatoCalendario? _statoFilter;
 
-  /// Filtro rapido per range date.
-  _DateRangePreset _rangePreset = _DateRangePreset.all;
+  /// Filtro rapido per range date. Il default è "da oggi in avanti": senza una
+  /// selezione esplicita dell'utente gli appuntamenti passati non entrano in
+  /// lista.
+  _DateRangePreset _rangePreset = _DateRangePreset.daOggi;
 
   /// Range personalizzato (usato quando _rangePreset == custom).
   (DateTime, DateTime)? _customRange;
@@ -52,8 +54,13 @@ class _AppuntamentiConcordatiScreenState extends ConsumerState<AppuntamentiConco
         actions: [
           IconButton(
             icon: const Icon(Icons.tune_rounded),
-            tooltip: 'Filtri avanzati',
+            tooltip: 'Intervallo date',
             onPressed: _showAdvancedFiltersDialog,
+          ),
+          IconButton(
+            icon: const Icon(Icons.add),
+            tooltip: 'Nuovo appuntamento',
+            onPressed: _showAddDialog,
           ),
         ],
       ),
@@ -64,11 +71,6 @@ class _AppuntamentiConcordatiScreenState extends ConsumerState<AppuntamentiConco
           const Divider(height: 1),
           Expanded(child: _buildGroupedList()),
         ],
-      ),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: _showAddDialog,
-        icon: const Icon(Icons.add),
-        label: const Text('Nuovo'),
       ),
     );
   }
@@ -106,7 +108,10 @@ class _AppuntamentiConcordatiScreenState extends ConsumerState<AppuntamentiConco
           ),
           focusedBorder: OutlineInputBorder(
             borderRadius: BorderRadius.circular(28),
-            borderSide: BorderSide(color: Theme.of(context).colorScheme.primary, width: 1.5),
+            borderSide: BorderSide(
+              color: Theme.of(context).colorScheme.primary,
+              width: 1.5,
+            ),
           ),
         ),
       ),
@@ -121,26 +126,30 @@ class _AppuntamentiConcordatiScreenState extends ConsumerState<AppuntamentiConco
         scrollDirection: Axis.horizontal,
         padding: const EdgeInsets.symmetric(horizontal: 12),
         children: [
-          _statusChip(label: 'Tutti', value: null, defaultSelected: true),
+          _statusChip(label: 'Tutti', value: null),
           _statusChip(label: 'Concordati', value: StatoCalendario.concordato),
           _statusChip(label: 'Proposti', value: StatoCalendario.proposto),
           _statusChip(label: 'Confermati', value: StatoCalendario.confermato),
           _statusChip(label: 'Fatti', value: StatoCalendario.fatto),
           _statusChip(label: 'Annullati', value: StatoCalendario.annullato),
           const VerticalDivider(width: 16, indent: 8, endIndent: 8),
-          _rangeChip(_DateRangePreset.all, 'Tutto'),
+          _rangeChip(_DateRangePreset.daOggi, 'Da oggi'),
           _rangeChip(_DateRangePreset.today, 'Oggi'),
           _rangeChip(_DateRangePreset.week, 'Settimana'),
           _rangeChip(_DateRangePreset.month, 'Mese'),
-          _rangeChip(_DateRangePreset.custom, 'Custom…'),
+          _rangeChip(_DateRangePreset.all, 'Tutto'),
+          _rangeChip(_DateRangePreset.custom, _customChipLabel),
         ],
       ),
     );
   }
 
-  Widget _statusChip({required String label, required StatoCalendario? value, bool defaultSelected = false}) {
-    // Se nessun filtro esplicito e non è il default, mostra "Tutti" non selezionato
-    final isActive = (value == null && _statoFilter == null) || _statoFilter == value;
+  Widget _statusChip({
+    required String label,
+    required StatoCalendario? value,
+  }) {
+    // Con `_statoFilter == null` è attivo il chip "Tutti" (value == null).
+    final isActive = _statoFilter == value;
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
       child: FilterChip(
@@ -149,6 +158,15 @@ class _AppuntamentiConcordatiScreenState extends ConsumerState<AppuntamentiConco
         onSelected: (_) => setState(() => _statoFilter = value),
       ),
     );
+  }
+
+  /// Etichetta del chip dell'intervallo personalizzato: quando un range è
+  /// applicato mostra le date scelte, così è chiaro su cosa si sta filtrando
+  /// senza riaprire il dialog.
+  String get _customChipLabel {
+    final range = _customRange;
+    if (range == null) return 'Intervallo…';
+    return '${range.$1.formatGiornoMese()} → ${range.$2.formatGiornoMese()}';
   }
 
   Widget _rangeChip(_DateRangePreset value, String label) {
@@ -164,7 +182,9 @@ class _AppuntamentiConcordatiScreenState extends ConsumerState<AppuntamentiConco
           }
           setState(() {
             _rangePreset = value;
-            _customRange = null;
+            // "Intervallo…" conserva l'ultimo range applicato (finché è
+            // completo): ritoccarlo non obbliga a ripassare dal dialog.
+            if (value != _DateRangePreset.custom) _customRange = null;
           });
         },
       ),
@@ -177,7 +197,7 @@ class _AppuntamentiConcordatiScreenState extends ConsumerState<AppuntamentiConco
     final mediciAsync = ref.watch(mediciProvider);
     final specialMap = ref.watch(specializzazioneByIdProvider);
     final fasceById = ref.watch(fasciaByIdProvider);
-    final zoneAsync = ref.watch(zoneProvider);
+    final distrettoByCodice = ref.watch(distrettoByCodiceProvider);
 
     return calendarioAsync.when(
       data: (appuntamenti) {
@@ -199,7 +219,7 @@ class _AppuntamentiConcordatiScreenState extends ConsumerState<AppuntamentiConco
         final chiaviGiorni = gruppi.keys.toList()..sort();
 
         return ListView.builder(
-          padding: const EdgeInsets.only(bottom: 96),
+          padding: const EdgeInsets.only(bottom: 16),
           itemCount: chiaviGiorni.length,
           itemBuilder: (context, i) {
             final giorno = chiaviGiorni[i];
@@ -212,12 +232,19 @@ class _AppuntamentiConcordatiScreenState extends ConsumerState<AppuntamentiConco
                   final medico = mediciAsync.valueOrNull
                       ?.where((m) => m.id == app.medicoId)
                       .firstOrNull;
-                  return _AppuntamentoCard(
+                  final fascia = app.fasciaOrariaId != null
+                      ? fasceById[app.fasciaOrariaId]
+                      : null;
+                  return AppuntamentoRigaCompatta(
                     app: app,
                     medico: medico,
-                    specializzazione: medico != null ? specialMap[medico.specializzazioneId] : null,
-                    fasceById: fasceById,
-                    zone: zoneAsync.asData?.value ?? const [],
+                    specializzazione: medico != null
+                        ? specialMap[medico.specializzazioneId]
+                        : null,
+                    fascia: fascia,
+                    distretto: fascia != null
+                        ? distrettoByCodice[fascia.distrettoId]
+                        : null,
                     onTap: () {
                       if (medico != null) {
                         Navigator.of(context).push(
@@ -231,7 +258,7 @@ class _AppuntamentiConcordatiScreenState extends ConsumerState<AppuntamentiConco
                         );
                       }
                     },
-                    onDelete: () => _deleteAppuntamento(app),
+                    onDismiss: () => _deleteAppuntamento(app),
                   );
                 }),
               ],
@@ -249,19 +276,17 @@ class _AppuntamentiConcordatiScreenState extends ConsumerState<AppuntamentiConco
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(
-            Icons.event_busy_rounded,
-            size: 64,
-            color: Colors.grey.shade400,
-          ),
+          Icon(Icons.event_busy_rounded, size: 64, color: Colors.grey.shade400),
           const SizedBox(height: 12),
           Text(
             'Nessun appuntamento trovato',
-            style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                  color: Colors.grey.shade600,
-                ),
+            style: Theme.of(
+              context,
+            ).textTheme.titleMedium?.copyWith(color: Colors.grey.shade600),
           ),
-          if (_searchQuery.isNotEmpty || _statoFilter != null || _rangePreset != _DateRangePreset.all) ...[
+          if (_searchQuery.isNotEmpty ||
+              _statoFilter != null ||
+              _rangePreset != _DateRangePreset.daOggi) ...[
             const SizedBox(height: 4),
             Text(
               'Prova a modificare i filtri',
@@ -274,7 +299,7 @@ class _AppuntamentiConcordatiScreenState extends ConsumerState<AppuntamentiConco
                   _searchController.clear();
                   _searchQuery = '';
                   _statoFilter = null;
-                  _rangePreset = _DateRangePreset.all;
+                  _rangePreset = _DateRangePreset.daOggi;
                   _customRange = null;
                 });
               },
@@ -300,20 +325,26 @@ class _AppuntamentiConcordatiScreenState extends ConsumerState<AppuntamentiConco
     final now = DateTime.now();
     final today = DateTime(now.year, now.month, now.day);
     final (DateTime start, DateTime end) = switch (_rangePreset) {
-      _DateRangePreset.all => (
-          DateTime(2000),
-          DateTime(2100),
-        ),
+      // Nessun limite in alto: il calendario generato arriva già solo a
+      // `calendarioRangeProvider` (oggi → +90 giorni), quindi non serve un
+      // finto-infinito che, con una data reale nel futuro, resta comunque
+      // oltre qualunque appuntamento.
+      _DateRangePreset.daOggi => (today, DateTime(2100)),
+      _DateRangePreset.all => (DateTime(2000), DateTime(2100)),
       _DateRangePreset.today => (today, today),
       _DateRangePreset.week => (
-          today.subtract(const Duration(days: 7)),
-          today.add(const Duration(days: 7)),
-        ),
+        today.subtract(const Duration(days: 7)),
+        today.add(const Duration(days: 7)),
+      ),
       _DateRangePreset.month => (
-          DateTime(today.year, today.month, 1),
-          DateTime(today.year, today.month + 1, 0),
-        ),
-      _DateRangePreset.custom => _customRange ?? (DateTime(2000), DateTime(2100)),
+        DateTime(today.year, today.month, 1),
+        DateTime(today.year, today.month + 1, 0),
+      ),
+      // `_customRange` è sempre completo quando `custom` è attivo: il dialog
+      // "Applica" è abilitato solo con entrambe le date. Il fallback evita
+      // una lista vuota in caso di stato incoerente.
+      _DateRangePreset.custom =>
+        _customRange ?? (today, DateTime(2100)),
     };
     result = result.where((a) {
       final d = a.soloData;
@@ -348,7 +379,9 @@ class _AppuntamentiConcordatiScreenState extends ConsumerState<AppuntamentiConco
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('Elimina appuntamento'),
-        content: Text('Eliminare l\'appuntamento del ${app.soloData.formatItalia()} alle ${app.oraFormattata}?'),
+        content: Text(
+          'Eliminare l\'appuntamento del ${app.soloData.formatItalia()} alle ${app.oraFormattata}?',
+        ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
@@ -367,9 +400,9 @@ class _AppuntamentiConcordatiScreenState extends ConsumerState<AppuntamentiConco
       try {
         await ref.read(eliminaAppuntamentoProvider)(app.id);
         if (!mounted) return;
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Appuntamento eliminato')),
-        );
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(const SnackBar(content: Text('Appuntamento eliminato')));
       } on DataException catch (e) {
         if (!mounted) return;
         ScaffoldMessenger.of(context).showSnackBar(
@@ -382,7 +415,7 @@ class _AppuntamentiConcordatiScreenState extends ConsumerState<AppuntamentiConco
     }
   }
 
-  // ── Dialog filtri avanzati (range personalizzato) ──────────────────────
+  // ── Dialog intervallo date personalizzato ──────────────────────────────
   Future<void> _showAdvancedFiltersDialog() async {
     DateTime? startDate = _customRange?.$1;
     DateTime? endDate = _customRange?.$2;
@@ -392,44 +425,58 @@ class _AppuntamentiConcordatiScreenState extends ConsumerState<AppuntamentiConco
       builder: (ctx) {
         return StatefulBuilder(
           builder: (ctx, setStateDialog) {
+            // "Applica" si abilita solo quando entrambe le date sono state
+            // scelte: prima, con una sola data (o nessuna), ricadeva in
+            // silenzio su "Tutto" e sembrava che il filtro non funzionasse.
+            final puoApplicare = startDate != null && endDate != null;
+
             return AlertDialog(
-              title: const Text('Filtri avanzati'),
-              content: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text(
-                    'Range date personalizzato',
-                    style: TextStyle(fontWeight: FontWeight.w600),
-                  ),
-                  const SizedBox(height: 12),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: _DateField(
-                          label: 'Da',
-                          value: startDate,
-                          onPick: (picked) => setStateDialog(() => startDate = picked),
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: _DateField(
-                          label: 'A',
-                          value: endDate,
-                          onPick: (picked) => setStateDialog(() => endDate = picked),
-                        ),
+              title: const Text('Intervallo date'),
+              content: SizedBox(
+                // Larghezza esplicita: i due campi affiancati in un dialog
+                // che si dimensiona sul contenuto si riducevano a pochi pixel
+                // e la scritta "Seleziona" andava a capo lettera per lettera.
+                width: 280,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'Range date personalizzato',
+                      style: TextStyle(fontWeight: FontWeight.w600),
+                    ),
+                    const SizedBox(height: 12),
+                    // In colonna e non in riga: ogni campo prende tutta la
+                    // larghezza e la data resta su una riga sola.
+                    _DateField(
+                      label: 'Da',
+                      value: startDate,
+                      onPick: (picked) =>
+                          setStateDialog(() => startDate = picked),
+                    ),
+                    const SizedBox(height: 12),
+                    _DateField(
+                      label: 'A',
+                      value: endDate,
+                      onPick: (picked) =>
+                          setStateDialog(() => endDate = picked),
+                    ),
+                    if (!puoApplicare) ...[
+                      const SizedBox(height: 8),
+                      Text(
+                        'Seleziona entrambe le date per applicare il filtro.',
+                        style: Theme.of(ctx).textTheme.bodySmall,
                       ),
                     ],
-                  ),
-                ],
+                  ],
+                ),
               ),
               actions: [
                 TextButton(
                   onPressed: () {
                     setState(() {
                       _customRange = null;
-                      _rangePreset = _DateRangePreset.all;
+                      _rangePreset = _DateRangePreset.daOggi;
                     });
                     Navigator.pop(ctx);
                   },
@@ -440,18 +487,17 @@ class _AppuntamentiConcordatiScreenState extends ConsumerState<AppuntamentiConco
                   child: const Text('Annulla'),
                 ),
                 FilledButton(
-                  onPressed: () {
-                    setState(() {
-                      if (startDate != null && endDate != null) {
-                        _customRange = (startDate!, endDate!);
-                        _rangePreset = _DateRangePreset.custom;
-                      } else {
-                        _customRange = null;
-                        _rangePreset = _DateRangePreset.all;
-                      }
-                    });
-                    Navigator.pop(ctx);
-                  },
+                  // Disabilitato finché il range non è completo: nessun
+                  // fallback silenzioso su "Tutto".
+                  onPressed: !puoApplicare
+                      ? null
+                      : () {
+                          setState(() {
+                            _customRange = (startDate!, endDate!);
+                            _rangePreset = _DateRangePreset.custom;
+                          });
+                          Navigator.pop(ctx);
+                        },
                   child: const Text('Applica'),
                 ),
               ],
@@ -484,7 +530,10 @@ class _AppuntamentiConcordatiScreenState extends ConsumerState<AppuntamentiConco
             return AlertDialog(
               title: const Text('Nuovo appuntamento'),
               content: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 480, maxHeight: 520),
+                constraints: const BoxConstraints(
+                  maxWidth: 480,
+                  maxHeight: 520,
+                ),
                 child: SingleChildScrollView(
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
@@ -507,7 +556,8 @@ class _AppuntamentiConcordatiScreenState extends ConsumerState<AppuntamentiConco
                           }),
                         ),
                         loading: () => const LinearProgressIndicator(),
-                        error: (_, _) => const Text('Errore caricamento medici'),
+                        error: (_, _) =>
+                            const Text('Errore caricamento medici'),
                       ),
 
                       const SizedBox(height: 16),
@@ -518,10 +568,15 @@ class _AppuntamentiConcordatiScreenState extends ConsumerState<AppuntamentiConco
                           data: (fasce) {
                             if (fasce.isEmpty) {
                               return Padding(
-                                padding: const EdgeInsets.symmetric(vertical: 4),
+                                padding: const EdgeInsets.symmetric(
+                                  vertical: 4,
+                                ),
                                 child: Text(
                                   'Nessuna fascia oraria per questo medico. Aggiungi almeno una fascia nell\'anagrafica del medico.',
-                                  style: TextStyle(color: Colors.red.shade700, fontSize: 13),
+                                  style: TextStyle(
+                                    color: Colors.red.shade700,
+                                    fontSize: 13,
+                                  ),
                                 ),
                               );
                             }
@@ -535,57 +590,75 @@ class _AppuntamentiConcordatiScreenState extends ConsumerState<AppuntamentiConco
                               // una riga sola, nel menu entrambe.
                               itemHeight: null,
                               selectedItemBuilder: (context) => fasce
-                                  .map((f) => Align(
-                                        alignment: Alignment.centerLeft,
-                                        child: Text(
-                                          '${f.inizio.formatTime()} – ${f.fine.formatTime()}${f.nr == 0 ? " (principale)" : ""}',
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: const TextStyle(
-                                              fontWeight: FontWeight.w600),
+                                  .map(
+                                    (f) => Align(
+                                      alignment: Alignment.centerLeft,
+                                      child: Text(
+                                        '${f.inizio.formatTime()} – ${f.fine.formatTime()}${f.nr == 0 ? " (principale)" : ""}',
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: const TextStyle(
+                                          fontWeight: FontWeight.w600,
                                         ),
-                                      ))
+                                      ),
+                                    ),
+                                  )
                                   .toList(),
                               decoration: const InputDecoration(
                                 labelText: 'Fascia oraria *',
-                                helperText: 'Obbligatoria: serve per identificare struttura e indirizzo',
+                                helperText:
+                                    'Obbligatoria: serve per identificare struttura e indirizzo',
                                 border: OutlineInputBorder(),
                                 prefixIcon: Icon(Icons.schedule_rounded),
                               ),
                               items: fasce
-                                  .map((f) => DropdownMenuItem<String>(
-                                        value: f.id,
-                                        child: Column(
-                                          crossAxisAlignment: CrossAxisAlignment.start,
-                                          mainAxisSize: MainAxisSize.min,
-                                          children: [
-                                            Text(
-                                              '${f.inizio.formatTime()} – ${f.fine.formatTime()}${f.nr == 0 ? " (principale)" : ""}',
-                                              style: const TextStyle(fontWeight: FontWeight.w600),
-                                              overflow: TextOverflow.ellipsis,
+                                  .map(
+                                    (f) => DropdownMenuItem<String>(
+                                      value: f.id,
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          Text(
+                                            '${f.inizio.formatTime()} – ${f.fine.formatTime()}${f.nr == 0 ? " (principale)" : ""}',
+                                            style: const TextStyle(
+                                              fontWeight: FontWeight.w600,
                                             ),
-                                            if ((f.struttura != null && f.struttura!.isNotEmpty) ||
-                                                (f.indirizzo != null && f.indirizzo!.isNotEmpty))
-                                              Padding(
-                                                padding: const EdgeInsets.only(top: 2),
-                                                child: Text(
-                                                  [
-                                                    if (f.struttura != null && f.struttura!.isNotEmpty) f.struttura!,
-                                                    if (f.indirizzo != null && f.indirizzo!.isNotEmpty) f.indirizzo!,
-                                                  ].join(' — '),
-                                                  style: TextStyle(
-                                                    fontSize: 12,
-                                                    color: Colors.grey.shade700,
-                                                  ),
-                                                  maxLines: 1,
-                                                  overflow: TextOverflow.ellipsis,
-                                                ),
+                                            overflow: TextOverflow.ellipsis,
+                                          ),
+                                          if ((f.struttura != null &&
+                                                  f.struttura!.isNotEmpty) ||
+                                              (f.indirizzo != null &&
+                                                  f.indirizzo!.isNotEmpty))
+                                            Padding(
+                                              padding: const EdgeInsets.only(
+                                                top: 2,
                                               ),
-                                          ],
-                                        ),
-                                      ))
+                                              child: Text(
+                                                [
+                                                  if (f.struttura != null &&
+                                                      f.struttura!.isNotEmpty)
+                                                    f.struttura!,
+                                                  if (f.indirizzo != null &&
+                                                      f.indirizzo!.isNotEmpty)
+                                                    f.indirizzo!,
+                                                ].join(' — '),
+                                                style: TextStyle(
+                                                  fontSize: 12,
+                                                  color: Colors.grey.shade700,
+                                                ),
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                              ),
+                                            ),
+                                        ],
+                                      ),
+                                    ),
+                                  )
                                   .toList(),
-                              onChanged: (v) => setStateDialog(() => selectedFasciaId = v),
+                              onChanged: (v) =>
+                                  setStateDialog(() => selectedFasciaId = v),
                               validator: (v) => v == null
                                   ? 'Seleziona la fascia oraria (struttura/indirizzo)'
                                   : null,
@@ -604,7 +677,8 @@ class _AppuntamentiConcordatiScreenState extends ConsumerState<AppuntamentiConco
                       _DateField(
                         label: 'Data',
                         value: selectedDate,
-                        onPick: (picked) => setStateDialog(() => selectedDate = picked),
+                        onPick: (picked) =>
+                            setStateDialog(() => selectedDate = picked),
                       ),
 
                       const SizedBox(height: 16),
@@ -614,7 +688,9 @@ class _AppuntamentiConcordatiScreenState extends ConsumerState<AppuntamentiConco
                         onTap: () async {
                           final picked = await showTimePicker(
                             context: ctx,
-                            initialTime: selectedTime ?? const TimeOfDay(hour: 9, minute: 0),
+                            initialTime:
+                                selectedTime ??
+                                const TimeOfDay(hour: 9, minute: 0),
                           );
                           if (picked != null) {
                             setStateDialog(() => selectedTime = picked);
@@ -627,7 +703,9 @@ class _AppuntamentiConcordatiScreenState extends ConsumerState<AppuntamentiConco
                             border: OutlineInputBorder(),
                             prefixIcon: Icon(Icons.access_time_rounded),
                           ),
-                          child: Text(selectedTime?.formatTime() ?? 'Seleziona'),
+                          child: Text(
+                            selectedTime?.formatTime() ?? 'Seleziona',
+                          ),
                         ),
                       ),
                     ],
@@ -645,14 +723,18 @@ class _AppuntamentiConcordatiScreenState extends ConsumerState<AppuntamentiConco
                   onPressed: () async {
                     if (selectedMedico == null || selectedDate == null) {
                       ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(content: Text('Seleziona medico e data')),
+                        const SnackBar(
+                          content: Text('Seleziona medico e data'),
+                        ),
                       );
                       return;
                     }
                     if (selectedFasciaId == null) {
                       ScaffoldMessenger.of(context).showSnackBar(
                         const SnackBar(
-                          content: Text('Seleziona la fascia oraria: è obbligatoria per identificare struttura e indirizzo'),
+                          content: Text(
+                            'Seleziona la fascia oraria: è obbligatoria per identificare struttura e indirizzo',
+                          ),
                         ),
                       );
                       return;
@@ -665,17 +747,23 @@ class _AppuntamentiConcordatiScreenState extends ConsumerState<AppuntamentiConco
                       selectedTime?.minute ?? 0,
                     );
                     // Recupero la fascia selezionata per derivare anche il numero progressivo (backward compat)
-                    final fasceMedico = ref.read(fasceOrarieMedicoProvider(selectedMedico!.id)).valueOrNull ?? [];
+                    final fasceMedico =
+                        ref
+                            .read(fasceOrarieMedicoProvider(selectedMedico!.id))
+                            .valueOrNull ??
+                        [];
                     final fasciaSelezionata = fasceMedico.firstWhere(
                       (f) => f.id == selectedFasciaId,
-                      orElse: () => fasceMedico.isNotEmpty ? fasceMedico.first : const FasciaOraria(
-                        idMedico: '',
-                        nr: 0,
-                        minutiInizio: 0,
-                        minutiFine: 0,
-                        distrettoId: 0,
-                        zonaId: '',
-                      ),
+                      orElse: () => fasceMedico.isNotEmpty
+                          ? fasceMedico.first
+                          : const FasciaOraria(
+                              idMedico: '',
+                              nr: 0,
+                              minutiInizio: 0,
+                              minutiFine: 0,
+                              distrettoId: 0,
+                              zonaId: '',
+                            ),
                     );
                     try {
                       final result = await ref.read(salvaAppuntamentoProvider)(
@@ -685,17 +773,21 @@ class _AppuntamentiConcordatiScreenState extends ConsumerState<AppuntamentiConco
                           data: dateTime,
                           stato: StatoCalendario.concordato,
                           dataCreazione: DateTime.now(),
-                          fasciaOrariaId: selectedFasciaId, // <-- ID della fascia salvato
-                          fasciaNumero: fasciaSelezionata.nr, // sempre `nr` (0 = principale)
+                          fasciaOrariaId:
+                              selectedFasciaId, // <-- ID della fascia salvato
+                          fasciaNumero: fasciaSelezionata
+                              .nr, // sempre `nr` (0 = principale)
                         ),
                       );
                       if (ctx.mounted) {
                         Navigator.pop(ctx);
                         ScaffoldMessenger.of(ctx).showSnackBar(
                           SnackBar(
-                            content: Text(result.synced
-                                ? 'Appuntamento aggiunto'
-                                : 'Appuntamento salvato. In attesa di connessione per sincronizzare.'),
+                            content: Text(
+                              result.synced
+                                  ? 'Appuntamento aggiunto'
+                                  : 'Appuntamento salvato. In attesa di connessione per sincronizzare.',
+                            ),
                           ),
                         );
                       }
@@ -723,7 +815,15 @@ class _AppuntamentiConcordatiScreenState extends ConsumerState<AppuntamentiConco
 // Helpers riusabili
 // ────────────────────────────────────────────────────────────────────────────
 
-enum _DateRangePreset { all, today, week, month, custom }
+enum _DateRangePreset {
+  /// Default: da oggi in avanti, nessun limite in alto.
+  daOggi,
+  all,
+  today,
+  week,
+  month,
+  custom,
+}
 
 class _DateHeader extends StatelessWidget {
   final DateTime date;
@@ -759,7 +859,8 @@ class _DateHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     return Container(
-      padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+      // Header di giorno compatto: separa i gruppi senza rubare righe.
+      padding: const EdgeInsets.fromLTRB(16, 10, 16, 4),
       child: Row(
         children: [
           Container(
@@ -774,9 +875,9 @@ class _DateHeader extends StatelessWidget {
           Text(
             _label,
             style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                  fontWeight: FontWeight.w700,
-                  color: cs.onSurface,
-                ),
+              fontWeight: FontWeight.w700,
+              color: cs.onSurface,
+            ),
           ),
           const SizedBox(width: 8),
           Container(
@@ -800,211 +901,13 @@ class _DateHeader extends StatelessWidget {
   }
 }
 
-class _AppuntamentoCard extends StatelessWidget {
-  final CalendarioAppuntamento app;
-  final Medico? medico;
-  final Specializzazione? specializzazione;
-  final Map<String, FasciaOraria> fasceById;
-  final List<Zona> zone;
-  final VoidCallback onTap;
-  final VoidCallback onDelete;
-
-  const _AppuntamentoCard({
-    required this.app,
-    required this.medico,
-    required this.specializzazione,
-    required this.fasceById,
-    required this.zone,
-    required this.onTap,
-    required this.onDelete,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final cs = theme.colorScheme;
-
-    // Lookup O(1) via mappa (vedi `fasciaByIdProvider`) invece di una
-    // scansione lineare su tutte le fasce: con 1630 fasce e molti
-    // appuntamenti la scansione era O(n*m).
-    final fascia = app.fasciaOrariaId != null
-        ? fasceById[app.fasciaOrariaId]
-        : null;
-    final spec = specializzazione;
-    final telefono = medico?.telefono?.trim();
-    final hasTelefono = telefono != null && telefono.isNotEmpty;
-
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
-      child: Dismissible(
-        key: ValueKey('app-${app.id}'),
-        direction: DismissDirection.endToStart,
-        background: Container(
-          alignment: Alignment.centerRight,
-          padding: const EdgeInsets.only(right: 24),
-          margin: const EdgeInsets.symmetric(vertical: 4),
-          decoration: BoxDecoration(
-            color: Colors.red.shade50,
-            borderRadius: BorderRadius.circular(16),
-          ),
-          child: Icon(Icons.delete_rounded, color: Colors.red.shade700),
-        ),
-        confirmDismiss: (_) async {
-          onDelete();
-          return false; // la cancellazione effettiva è gestita dalla conferma
-        },
-        child: Card(
-          margin: EdgeInsets.zero,
-          elevation: 0,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(16),
-            side: BorderSide(color: cs.outlineVariant),
-          ),
-          child: InkWell(
-            onTap: onTap,
-            borderRadius: BorderRadius.circular(16),
-            child: Padding(
-              padding: const EdgeInsets.all(14),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  // Orario in primo piano a sinistra
-                  Container(
-                    width: 64,
-                    padding: const EdgeInsets.symmetric(vertical: 8),
-                    decoration: BoxDecoration(
-                      color: cs.primaryContainer,
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: Column(
-                      children: [
-                        Text(
-                          app.oraFormattata,
-                          style: TextStyle(
-                            color: cs.onPrimaryContainer,
-                            fontWeight: FontWeight.w700,
-                            fontSize: 16,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(width: 14),
-
-                  // Contenuto principale
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            if (spec != null) ...[
-                              Icon(
-                                spec.iconaSpecializzazione,
-                                size: 16,
-                                color: cs.primary,
-                              ),
-                              const SizedBox(width: 6),
-                            ],
-                            Expanded(
-                              child: Text(
-                                medico?.nomeCompleto ?? 'Medico sconosciuto',
-                                style: theme.textTheme.titleMedium?.copyWith(
-                                  fontWeight: FontWeight.w600,
-                                ),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                            ),
-                          ],
-                        ),
-                        if (spec != null) ...[
-                          const SizedBox(height: 2),
-                          Text(
-                            spec.nome,
-                            style: TextStyle(
-                              color: cs.onSurfaceVariant,
-                              fontSize: 13,
-                            ),
-                          ),
-                        ],
-                        if (fascia?.struttura != null && fascia!.struttura!.isNotEmpty) ...[
-                          const SizedBox(height: 6),
-                          Row(
-                            children: [
-                              Icon(Icons.business_rounded, size: 14, color: cs.onSurfaceVariant),
-                              const SizedBox(width: 4),
-                              Expanded(
-                                child: Text(
-                                  fascia.struttura!,
-                                  style: TextStyle(
-                                    color: cs.onSurfaceVariant,
-                                    fontSize: 12,
-                                  ),
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ],
-                        if (fascia?.indirizzo != null && fascia!.indirizzo!.isNotEmpty) ...[
-                          const SizedBox(height: 2),
-                          Row(
-                            children: [
-                              Icon(Icons.place_rounded, size: 14, color: cs.onSurfaceVariant),
-                              const SizedBox(width: 4),
-                              Expanded(
-                                child: Text(
-                                  fascia.indirizzo!,
-                                  style: TextStyle(
-                                    color: cs.onSurfaceVariant,
-                                    fontSize: 12,
-                                  ),
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ],
-                        if (hasTelefono) ...[
-                          const SizedBox(height: 2),
-                          Row(
-                            children: [
-                              Icon(Icons.phone_rounded, size: 14, color: cs.onSurfaceVariant),
-                              const SizedBox(width: 4),
-                              Expanded(
-                                child: Text(
-                                  telefono,
-                                  style: TextStyle(
-                                    color: cs.onSurfaceVariant,
-                                    fontSize: 12,
-                                  ),
-                                  maxLines: 2,
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ],
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
 class _DateField extends StatelessWidget {
   final String label;
   final DateTime? value;
-  final ValueChanged<DateTime> onPick;
+
+  /// `null` significa "campo svuotato" (icona ×): l'azzeramento passa dallo
+  /// stesso canale della scelta, così non serve una data sentinella.
+  final ValueChanged<DateTime?> onPick;
 
   const _DateField({
     required this.label,
@@ -1033,12 +936,18 @@ class _DateField extends StatelessWidget {
           suffixIcon: value != null
               ? IconButton(
                   icon: const Icon(Icons.close_rounded, size: 18),
-                  onPressed: () => onPick(DateTime(0)),
+                  tooltip: 'Svuota',
+                  onPressed: () => onPick(null),
                 )
               : const Icon(Icons.arrow_drop_down_rounded),
         ),
         child: Text(
-          (value == null || value!.year < 1900) ? 'Seleziona' : value!.formatItalia(),
+          value == null ? 'Seleziona data' : value!.formatItalia(),
+          // Mai a capo dentro il campo: era il modo in cui "Seleziona"
+          // finiva scritto in verticale.
+          maxLines: 1,
+          softWrap: false,
+          overflow: TextOverflow.ellipsis,
         ),
       ),
     );
@@ -1081,8 +990,12 @@ class _MedicoPickerState extends State<_MedicoPicker> {
             final filtered = _query.isEmpty
                 ? widget.medici
                 : widget.medici
-                    .where((m) => m.nomeCompleto.toLowerCase().contains(_query.toLowerCase()))
-                    .toList();
+                      .where(
+                        (m) => m.nomeCompleto.toLowerCase().contains(
+                          _query.toLowerCase(),
+                        ),
+                      )
+                      .toList();
             return AlertDialog(
               title: const Text('Seleziona medico'),
               content: SizedBox(

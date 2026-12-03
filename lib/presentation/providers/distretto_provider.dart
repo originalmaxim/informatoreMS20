@@ -46,6 +46,16 @@ final salvaDistrettoProvider = Provider((ref) {
   };
 });
 
+/// Provider per aggiornare un distretto esistente.
+final aggiornaDistrettoProvider = Provider((ref) {
+  return (Distretto distretto) async {
+    final repo = ref.read(distrettoRepositoryProvider);
+    final result = await repo.update(distretto);
+    ref.invalidate(distrettoProvider);
+    return result;
+  };
+});
+
 /// Provider per eliminare un distretto.
 final eliminaDistrettoProvider = Provider((ref) {
   return (int codice) async {

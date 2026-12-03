@@ -25,6 +25,20 @@ class SupabaseDistrettoRepository implements DistrettoRepository {
     );
   }
 
+  /// Scrive solo i campi del form: `codice` resta quello di prima, perché è
+  /// la chiave primaria e il valore puntato da `fasceOrarie.distrettoId`.
+  /// `update` e non `upsert` proprio per non riscrivere la chiave.
+  @override
+  Future<WriteResult> update(Distretto distretto) {
+    return _store.write(
+      Mutation.update(_store.table, _store.pk, distretto.codice.toString(), {
+        'nrDistretto': distretto.nrDistretto,
+        'descrizione': distretto.descrizione,
+        'codiceAsl': distretto.codiceAsl,
+      }),
+    );
+  }
+
   @override
   Future<WriteResult> delete(int codice) {
     return _store.write(

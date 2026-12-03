@@ -23,6 +23,17 @@ class SupabaseAslRepository implements AslRepository {
     );
   }
 
+  /// Scrive solo la descrizione: `codice` è la chiave primaria e il valore
+  /// puntato da `distretti.codiceAsl`, quindi non va riscritto.
+  @override
+  Future<WriteResult> update(Asl asl) {
+    return _store.write(
+      Mutation.update(_store.table, _store.pk, asl.codice.toString(), {
+        'descrizione': asl.descrizione,
+      }),
+    );
+  }
+
   @override
   Future<WriteResult> delete(int codice) {
     return _store.write(

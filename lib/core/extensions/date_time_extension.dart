@@ -22,6 +22,10 @@ extension DateTimeX on DateTime {
   /// Formatta la data in italiano (es. 15/03/2026).
   String formatItalia() => '${_pad(day)}/${_pad(month)}/$year';
 
+  /// Formatta giorno e mese (es. 15/03), per le UI compatte dove l'anno è
+  /// superfluo o non entra (es. il blocco orario di una card).
+  String formatGiornoMese() => '${_pad(day)}/${_pad(month)}';
+
   /// Formatta l'orario (es. 09:30).
   String formatOrario() => '${_pad(hour)}:${_pad(minute)}';
 

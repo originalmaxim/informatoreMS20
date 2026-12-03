@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:informatoreMS20/core/extensions/date_time_extension.dart';
-import 'package:informatoreMS20/core/extensions/specializzazione_extension.dart';
 import 'package:informatoreMS20/core/models/calendario_appuntamento.dart';
 import 'package:informatoreMS20/core/models/medico.dart';
 import 'package:informatoreMS20/data/remote/data_errors.dart';
@@ -13,6 +12,8 @@ import 'package:informatoreMS20/presentation/providers/specializzazione_provider
 import 'package:informatoreMS20/presentation/providers/distretto_provider.dart';
 import 'package:informatoreMS20/presentation/providers/distretti_selezionati_provider.dart';
 import 'package:informatoreMS20/presentation/providers/area_provider.dart';
+import 'package:informatoreMS20/presentation/providers/stati_selezionati_provider.dart';
+import 'package:informatoreMS20/presentation/widgets/appuntamento_riga.dart';
 import 'package:informatoreMS20/presentation/widgets/triple_filter_row.dart';
 import 'package:informatoreMS20/domain/usecases/esporta_appuntamenti_usecase.dart';
 import 'package:file_saver/file_saver.dart';
@@ -26,10 +27,15 @@ class ProssimiAppuntamentiScreen extends ConsumerWidget {
     final zoneSelezionate = ref.watch(zoneSelezionateProvider);
     final distrettiSelezionati = ref.watch(distrettiSelezionatiProvider);
     final areeSelezionate = ref.watch(areeSelezionateProvider);
+    final statiSelezionati = ref.watch(statiSelezionatiProvider);
     final fasciaPrincipaleMap = ref.watch(fasciaPrincipaleProvider);
     final medicoMap = ref.watch(medicoByIdProvider);
     final zonaPerMedico = ref.watch(zonaPerMedicoProvider);
     final distrettoPerMedico = ref.watch(distrettoPerMedicoProvider);
+    // Per la card condivisa: struttura/indirizzo della fascia e distretto.
+    final fasciaById = ref.watch(fasciaByIdProvider);
+    final distrettoByCodice = ref.watch(distrettoByCodiceProvider);
+    final specializzazioniMap = ref.watch(specializzazioneByIdProvider);
 
     final maxMedici = ref.watch(maxMediciPerGiornoProvider);
 
@@ -62,32 +68,49 @@ class ProssimiAppuntamentiScreen extends ConsumerWidget {
               if (!async.hasValue) {
                 ScaffoldMessenger.of(context).showSnackBar(
                   SnackBar(
-                    content: Text(async.hasError
-                        ? 'Impossibile esportare: ${async.error}'
-                        : 'Attendere il caricamento del calendario prima di esportare.'),
+                    content: Text(
+                      async.hasError
+                          ? 'Impossibile esportare: ${async.error}'
+                          : 'Attendere il caricamento del calendario prima di esportare.',
+                    ),
                     backgroundColor: Theme.of(context).colorScheme.error,
                   ),
                 );
                 return;
               }
-              _esportaExcel(context, ref, async.requireValue, zoneSelezionate, zonaPerMedico);
+              _esportaExcel(
+                context,
+                ref,
+                async.requireValue,
+                zoneSelezionate,
+                zonaPerMedico,
+              );
             },
           ),
         ],
       ),
       body: Column(
         children: [
-          // Filtri distretto / zona / area
-          const TripleFilterRow(),
+          // Filtri distretto / zona / area / stato
+          const TripleFilterRow(mostraFiltroStati: true),
           const Divider(height: 1),
           Expanded(
             child: calendarioAsync.when(
               data: (appuntamenti) {
-                final bool hasFiltri = zoneSelezionate.isNotEmpty ||
+                final bool hasFiltri =
+                    zoneSelezionate.isNotEmpty ||
                     distrettiSelezionati.isNotEmpty ||
                     areeSelezionate.isNotEmpty;
                 final proposti = appuntamenti.where((a) {
-                  if (a.stato.isConcluso) return false;
+                  // Filtro per stato: se l'utente ne ha scelti alcuni si
+                  // mostrano SOLO quelli, fatto/annullato compresi. Senza
+                  // selezione resta il default: gli appuntamenti conclusi
+                  // (fatti/annullati) non compaiono in Pianifica.
+                  if (statiSelezionati.isNotEmpty) {
+                    if (!statiSelezionati.contains(a.stato)) return false;
+                  } else if (a.stato.isConcluso) {
+                    return false;
+                  }
                   if (!hasFiltri) return true;
                   // Filtro per zona
                   if (zoneSelezionate.isNotEmpty &&
@@ -97,7 +120,8 @@ class ProssimiAppuntamentiScreen extends ConsumerWidget {
                   // Filtro per distretto
                   if (distrettiSelezionati.isNotEmpty) {
                     final distretto = distrettoPerMedico[a.medicoId];
-                    if (distretto == null || !distrettiSelezionati.contains(distretto.codice)) {
+                    if (distretto == null ||
+                        !distrettiSelezionati.contains(distretto.codice)) {
                       return false;
                     }
                   }
@@ -111,33 +135,86 @@ class ProssimiAppuntamentiScreen extends ConsumerWidget {
                   return true;
                 }).toList();
 
-                // Separa gli scaduti (concordati/confermati con data passata) dai futuri
-                final scaduti = proposti.where((a) => a.isScaduto).toList();
+                // "Saltati": concordati/confermati con data passata e non
+                // ancora chiusi. Vengono da giorni diversi, quindi NON si
+                // raggruppano per giorno come i futuri: stanno tutti sotto
+                // un'unica intestazione, in cima, ordinati per data.
+                final scaduti = proposti.where((a) => a.isScaduto).toList()
+                  ..sort((a, b) => a.data.compareTo(b.data));
+                // I futuri (e gli eventuali conclusi mostrati dal filtro
+                // stato) si raggruppano per giorno.
                 final futuri = proposti.where((a) => !a.isScaduto).toList();
 
                 if (proposti.isEmpty) {
-                  return _emptyState(context);
+                  return _emptyState(
+                    context,
+                    filtriAttivi: hasFiltri || statiSelezionati.isNotEmpty,
+                  );
                 }
 
-                final sortedFuturi = List<CalendarioAppuntamento>.from(futuri)
-                  ..sort((a, b) => a.data.compareTo(b.data));
-                final sortedScaduti = List<CalendarioAppuntamento>.from(scaduti)
-                  ..sort((a, b) => a.data.compareTo(b.data));
+                final gruppi = <DateTime, List<CalendarioAppuntamento>>{};
+                for (final app in futuri) {
+                  gruppi.putIfAbsent(app.soloData, () => []).add(app);
+                }
+                final chiaviGiorni = gruppi.keys.toList()..sort();
+
+                Widget riga(
+                  CalendarioAppuntamento app, {
+                  required bool conData,
+                }) {
+                  final medico = medicoMap[app.medicoId];
+                  final fascia = app.fasciaOrariaId != null
+                      ? fasciaById[app.fasciaOrariaId]
+                      : null;
+                  return AppuntamentoRigaCompatta(
+                    app: app,
+                    medico: medico,
+                    specializzazione: medico != null
+                        ? specializzazioniMap[medico.specializzazioneId]
+                        : null,
+                    fascia: fascia,
+                    distretto: fascia != null
+                        ? distrettoByCodice[fascia.distrettoId]
+                        : null,
+                    // Le card di "Saltati" vengono da giorni diversi: senza la
+                    // data sarebbero indistinguibili. Nei gruppi per giorno la
+                    // data è già nell'intestazione, quindi sarebbe ripetuta.
+                    mostraData: conData,
+                    onTap: () {
+                      if (app.stato == StatoCalendario.proposto) {
+                        _showConfermaDialog(context, app, medico, ref);
+                      } else {
+                        _showActionsDialog(context, app, medico, ref);
+                      }
+                    },
+                  );
+                }
 
                 return ListView(
-                  padding: const EdgeInsets.all(16),
+                  padding: const EdgeInsets.only(bottom: 16),
                   children: [
-                    if (sortedScaduti.isNotEmpty) ...[
-                      ...sortedScaduti.map((app) {
-                        final medico = medicoMap[app.medicoId];
-                        return _buildAppuntamentoTile(context, app, medico, ref, isScaduto: true);
-                      }),
-                      const SizedBox(height: 16),
+                    if (scaduti.isNotEmpty) ...[
+                      IntestazioneGruppo(
+                        titolo: 'Saltati',
+                        count: scaduti.length,
+                        sottotitolo: 'giorni diversi',
+                        colore: Colors.orange.shade800,
+                        icona: Icons.history_rounded,
+                      ),
+                      // Niente raggruppamento per giorno: ogni card porta la
+                      // propria data nel blocco orario.
+                      ...scaduti.map((app) => riga(app, conData: true)),
+                      const SizedBox(height: 8),
                     ],
-                    ...sortedFuturi.map((app) {
-                      final medico = medicoMap[app.medicoId];
-                      return _buildAppuntamentoTile(context, app, medico, ref, isScaduto: false);
-                    }),
+                    for (final giorno in chiaviGiorni) ...[
+                      IntestazioneGruppo(
+                        titolo: _etichettaGiorno(giorno),
+                        count: gruppi[giorno]!.length,
+                      ),
+                      ...gruppi[giorno]!.map(
+                        (app) => riga(app, conData: false),
+                      ),
+                    ],
                   ],
                 );
               },
@@ -150,7 +227,7 @@ class ProssimiAppuntamentiScreen extends ConsumerWidget {
     );
   }
 
-  Widget _emptyState(BuildContext context) {
+  Widget _emptyState(BuildContext context, {bool filtriAttivi = false}) {
     return Center(
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -162,175 +239,39 @@ class ProssimiAppuntamentiScreen extends ConsumerWidget {
           ),
           const SizedBox(height: 16),
           Text(
-            'Nessun appuntamento futuro',
-            style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                  color: Colors.grey.shade500,
-                ),
+            filtriAttivi
+                ? 'Nessun appuntamento con i filtri attivi'
+                : 'Nessun appuntamento futuro',
+            style: Theme.of(
+              context,
+            ).textTheme.titleMedium?.copyWith(color: Colors.grey.shade500),
           ),
         ],
       ),
     );
   }
 
-  Widget _buildAppuntamentoTile(
-    BuildContext context,
-    CalendarioAppuntamento app,
-    Medico? medico,
-    WidgetRef ref, {
-    bool isScaduto = false,
-  }) {
-    final specialMap = ref.watch(specializzazioneByIdProvider);
-    final fasciaMap = ref.watch(fasciaByIdProvider);
-    final specializzazione = medico != null ? specialMap[medico.specializzazioneId] : null;
-    final fascia = app.fasciaOrariaId != null ? fasciaMap[app.fasciaOrariaId] : null;
-    final hasFasciaInfo = fascia != null &&
-        ((fascia.struttura != null && fascia.struttura!.isNotEmpty) ||
-            (fascia.indirizzo != null && fascia.indirizzo!.isNotEmpty));
-    final telefono = medico?.telefono?.trim();
-    final hasTelefono = telefono != null && telefono.isNotEmpty;
-
-    return Card(
-      margin: const EdgeInsets.only(bottom: 8),
-      color: isScaduto ? Colors.orange.shade50 : null,
-      child: ListTile(
-        contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-        leading: CircleAvatar(
-          radius: 18,
-          backgroundColor: specializzazione?.coloreSpecializzazione ?? Theme.of(context).colorScheme.primaryContainer,
-          child: Icon(
-            specializzazione?.iconaSpecializzazione ?? Icons.help,
-            color: Theme.of(context).colorScheme.onPrimaryContainer,
-            size: 18,
-          ),
-        ),
-        title: Row(
-          children: [
-            Expanded(
-              child: Text(
-                medico?.nomeCompleto ?? 'Medico sconosciuto',
-                style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 15),
-              ),
-            ),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-              decoration: BoxDecoration(
-                color: app.stato.colore.withValues(alpha: 0.2),
-                borderRadius: BorderRadius.circular(8),
-              ),
-              child: Text(
-                app.stato.label,
-                style: TextStyle(
-                  color: app.stato.colore,
-                  fontSize: 10,
-                  fontWeight: FontWeight.w500,
-                ),
-              ),
-            ),
-          ],
-        ),
-        subtitle: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    specializzazione?.nome ?? '',
-                    style: const TextStyle(fontSize: 12),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Text(
-                  '${app.soloData.formatItalia()} ${app.oraFormattata}',
-                  style: const TextStyle(fontSize: 12),
-                ),
-              ],
-            ),
-            if (hasFasciaInfo) ...[
-              const SizedBox(height: 4),
-              if (fascia.struttura != null && fascia.struttura!.isNotEmpty)
-                Row(
-                  children: [
-                    Icon(Icons.business_rounded, size: 12, color: Colors.grey.shade700),
-                    const SizedBox(width: 4),
-                    Expanded(
-                      child: Text(
-                        fascia.struttura!,
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: Colors.grey.shade800,
-                          fontWeight: FontWeight.w500,
-                        ),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                  ],
-                ),
-              if (fascia.indirizzo != null && fascia.indirizzo!.isNotEmpty)
-                Padding(
-                  padding: const EdgeInsets.only(top: 2),
-                  child: Row(
-                    children: [
-                      Icon(Icons.place_rounded, size: 12, color: Colors.grey.shade700),
-                      const SizedBox(width: 4),
-                      Expanded(
-                        child: Text(
-                          fascia.indirizzo!,
-                          style: TextStyle(
-                            fontSize: 12,
-                            color: Colors.grey.shade700,
-                          ),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-            ],
-            if (hasTelefono) ...[
-              const SizedBox(height: 2),
-              Row(
-                children: [
-                  Icon(Icons.phone_rounded, size: 12, color: Colors.grey.shade700),
-                  const SizedBox(width: 4),
-                  Expanded(
-                    child: Text(
-                      telefono,
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: Colors.grey.shade700,
-                      ),
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-                ],
-              ),
-            ],
-          ],
-        ),
-        isThreeLine: hasFasciaInfo || hasTelefono,
-        trailing: Icon(
-          app.stato == StatoCalendario.proposto
-              ? Icons.add_circle_outline
-              : Icons.chevron_right,
-          color: app.stato == StatoCalendario.proposto
-              ? Colors.blue
-              : Colors.grey,
-          size: 20,
-        ),
-        onTap: () {
-          if (app.stato == StatoCalendario.proposto) {
-            _showConfermaDialog(context, app, medico, ref);
-          } else {
-            _showActionsDialog(context, app, medico, ref);
-          }
-        },
-      ),
-    );
+  /// Etichetta dell'intestazione di un gruppo per giorno: "Oggi", "Domani",
+  /// oppure "Lunedì 15/12/2026".
+  String _etichettaGiorno(DateTime giorno) {
+    final oggi = DateTime.now().dateOnly;
+    final differenza = giorno.difference(oggi).inDays;
+    if (differenza == 0) return 'Oggi';
+    if (differenza == 1) return 'Domani';
+    if (differenza == -1) return 'Ieri';
+    return '${_giornoSettimana(giorno.weekday)} ${giorno.formatItalia()}';
   }
+
+  static String _giornoSettimana(int weekday) => switch (weekday) {
+    DateTime.monday => 'Lunedì',
+    DateTime.tuesday => 'Martedì',
+    DateTime.wednesday => 'Mercoledì',
+    DateTime.thursday => 'Giovedì',
+    DateTime.friday => 'Venerdì',
+    DateTime.saturday => 'Sabato',
+    DateTime.sunday => 'Domenica',
+    _ => '',
+  };
 
   void _showConfermaDialog(
     BuildContext context,
@@ -339,8 +280,11 @@ class ProssimiAppuntamentiScreen extends ConsumerWidget {
     WidgetRef ref,
   ) {
     final fasciaMap = ref.read(fasciaByIdProvider);
-    final fascia = app.fasciaOrariaId != null ? fasciaMap[app.fasciaOrariaId] : null;
-    final hasFasciaInfo = (fascia?.struttura != null && fascia!.struttura!.isNotEmpty) ||
+    final fascia = app.fasciaOrariaId != null
+        ? fasciaMap[app.fasciaOrariaId]
+        : null;
+    final hasFasciaInfo =
+        (fascia?.struttura != null && fascia!.struttura!.isNotEmpty) ||
         (fascia?.indirizzo != null && fascia!.indirizzo!.isNotEmpty);
     final telefono = medico?.telefono?.trim();
     final hasTelefono = telefono != null && telefono.isNotEmpty;
@@ -357,19 +301,28 @@ class ProssimiAppuntamentiScreen extends ConsumerWidget {
               const Text('Vuoi inserire nel calendario questo appuntamento?'),
               const SizedBox(height: 16),
               Text(medico?.nomeCompleto ?? 'Medico'),
-              Text('Data: ${app.soloData.formatItalia()} alle ${app.oraFormattata}'),
+              Text(
+                'Data: ${app.soloData.formatItalia()} alle ${app.oraFormattata}',
+              ),
               if (hasFasciaInfo) ...[
                 if (fascia.struttura != null && fascia.struttura!.isNotEmpty)
                   Padding(
                     padding: const EdgeInsets.only(top: 4),
                     child: Row(
                       children: [
-                        Icon(Icons.business_rounded, size: 14, color: Colors.grey.shade700),
+                        Icon(
+                          Icons.business_rounded,
+                          size: 14,
+                          color: Colors.grey.shade700,
+                        ),
                         const SizedBox(width: 4),
                         Expanded(
                           child: Text(
                             fascia.struttura!,
-                            style: TextStyle(fontSize: 13, color: Colors.grey.shade800),
+                            style: TextStyle(
+                              fontSize: 13,
+                              color: Colors.grey.shade800,
+                            ),
                           ),
                         ),
                       ],
@@ -380,12 +333,19 @@ class ProssimiAppuntamentiScreen extends ConsumerWidget {
                     padding: const EdgeInsets.only(top: 2),
                     child: Row(
                       children: [
-                        Icon(Icons.place_rounded, size: 14, color: Colors.grey.shade700),
+                        Icon(
+                          Icons.place_rounded,
+                          size: 14,
+                          color: Colors.grey.shade700,
+                        ),
                         const SizedBox(width: 4),
                         Expanded(
                           child: Text(
                             fascia.indirizzo!,
-                            style: TextStyle(fontSize: 13, color: Colors.grey.shade700),
+                            style: TextStyle(
+                              fontSize: 13,
+                              color: Colors.grey.shade700,
+                            ),
                           ),
                         ),
                       ],
@@ -397,12 +357,19 @@ class ProssimiAppuntamentiScreen extends ConsumerWidget {
                   padding: const EdgeInsets.only(top: 2),
                   child: Row(
                     children: [
-                      Icon(Icons.phone_rounded, size: 14, color: Colors.grey.shade700),
+                      Icon(
+                        Icons.phone_rounded,
+                        size: 14,
+                        color: Colors.grey.shade700,
+                      ),
                       const SizedBox(width: 4),
                       Expanded(
                         child: Text(
                           telefono,
-                          style: TextStyle(fontSize: 13, color: Colors.grey.shade700),
+                          style: TextStyle(
+                            fontSize: 13,
+                            color: Colors.grey.shade700,
+                          ),
                         ),
                       ),
                     ],
@@ -429,9 +396,11 @@ class ProssimiAppuntamentiScreen extends ConsumerWidget {
                   if (!context.mounted) return;
                   ScaffoldMessenger.of(context).showSnackBar(
                     SnackBar(
-                      content: Text(result.synced
-                          ? 'Appuntamento confermato'
-                          : 'Salvato. In attesa di connessione per sincronizzare.'),
+                      content: Text(
+                        result.synced
+                            ? 'Appuntamento confermato'
+                            : 'Salvato. In attesa di connessione per sincronizzare.',
+                      ),
                     ),
                   );
                 } on DataException catch (e) {
@@ -465,9 +434,11 @@ class ProssimiAppuntamentiScreen extends ConsumerWidget {
       if (!context.mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(result.synced
-              ? 'Salvato'
-              : 'Salvato. In attesa di connessione per sincronizzare.'),
+          content: Text(
+            result.synced
+                ? 'Salvato'
+                : 'Salvato. In attesa di connessione per sincronizzare.',
+          ),
         ),
       );
     } on DataException catch (e) {
@@ -553,8 +524,12 @@ class ProssimiAppuntamentiScreen extends ConsumerWidget {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text('Data: ${selectedDate?.formatItalia() ?? app.soloData.formatItalia()}'),
-                  Text('Ora: ${selectedTime?.formatTime() ?? app.oraFormattata}'),
+                  Text(
+                    'Data: ${selectedDate?.formatItalia() ?? app.soloData.formatItalia()}',
+                  ),
+                  Text(
+                    'Ora: ${selectedTime?.formatTime() ?? app.oraFormattata}',
+                  ),
                   const SizedBox(height: 16),
                   TextButton.icon(
                     icon: const Icon(Icons.calendar_today),
@@ -577,7 +552,8 @@ class ProssimiAppuntamentiScreen extends ConsumerWidget {
                     onPressed: () async {
                       final time = await showTimePicker(
                         context: context,
-                        initialTime: selectedTime ?? TimeOfDay.fromDateTime(app.data),
+                        initialTime:
+                            selectedTime ?? TimeOfDay.fromDateTime(app.data),
                       );
                       if (time != null) {
                         setState(() => selectedTime = time);
@@ -625,9 +601,11 @@ class ProssimiAppuntamentiScreen extends ConsumerWidget {
                       if (!context.mounted) return;
                       ScaffoldMessenger.of(context).showSnackBar(
                         SnackBar(
-                          content: Text(result.synced
-                              ? 'Salvato'
-                              : 'Salvato. In attesa di connessione per sincronizzare.'),
+                          content: Text(
+                            result.synced
+                                ? 'Salvato'
+                                : 'Salvato. In attesa di connessione per sincronizzare.',
+                          ),
                         ),
                       );
                     } on DataException catch (e) {
@@ -673,8 +651,12 @@ class ProssimiAppuntamentiScreen extends ConsumerWidget {
                       final picked = await showDatePicker(
                         context: context,
                         initialDate: dataPartenza ?? DateTime.now(),
-                        firstDate: DateTime.now().subtract(const Duration(days: 30)),
-                        lastDate: DateTime.now().add(const Duration(days: 365 * 2)),
+                        firstDate: DateTime.now().subtract(
+                          const Duration(days: 30),
+                        ),
+                        lastDate: DateTime.now().add(
+                          const Duration(days: 365 * 2),
+                        ),
                       );
                       if (picked != null) {
                         setState(() {
@@ -686,7 +668,9 @@ class ProssimiAppuntamentiScreen extends ConsumerWidget {
                       decoration: const InputDecoration(
                         suffixIcon: Icon(Icons.calendar_today),
                       ),
-                      child: Text(dataPartenza?.formatItalia() ?? 'Seleziona data'),
+                      child: Text(
+                        dataPartenza?.formatItalia() ?? 'Seleziona data',
+                      ),
                     ),
                   ),
                   const SizedBox(height: 16),
@@ -708,9 +692,15 @@ class ProssimiAppuntamentiScreen extends ConsumerWidget {
                 ),
                 TextButton(
                   onPressed: () {
-                    final settimane = int.tryParse(settimaneController.text) ?? 12;
+                    final settimane =
+                        int.tryParse(settimaneController.text) ?? 12;
                     if (dataPartenza != null) {
-                      ref.read(calendarioRangeProvider.notifier).setRange(dataPartenza!, dataPartenza!.add(Duration(days: settimane * 7)));
+                      ref
+                          .read(calendarioRangeProvider.notifier)
+                          .setRange(
+                            dataPartenza!,
+                            dataPartenza!.add(Duration(days: settimane * 7)),
+                          );
                     }
                     Navigator.pop(context);
                   },
@@ -731,7 +721,8 @@ class ProssimiAppuntamentiScreen extends ConsumerWidget {
         return AlertDialog(
           title: const Text('Medici per giorno'),
           content: const Text(
-              'Numero massimo di medici che possono essere visitati in un giorno'),
+            'Numero massimo di medici che possono essere visitati in un giorno',
+          ),
           actions: [
             for (final n in [4, 6, 8, 10, 12])
               TextButton(
@@ -756,12 +747,16 @@ class ProssimiAppuntamentiScreen extends ConsumerWidget {
     Map<String, String> zonaPerMedico,
   ) async {
     // Filtra gli appuntamenti non conclusi
-    final filtrati = zoneSelezionate.isEmpty
-        ? appuntamenti.where((a) => !a.stato.isConcluso).toList()
-        : appuntamenti
-            .where((a) =>
-                !a.stato.isConcluso && zoneSelezionate.contains(zonaPerMedico[a.medicoId]))
-            .toList()
+    final filtrati =
+        zoneSelezionate.isEmpty
+              ? appuntamenti.where((a) => !a.stato.isConcluso).toList()
+              : appuntamenti
+                    .where(
+                      (a) =>
+                          !a.stato.isConcluso &&
+                          zoneSelezionate.contains(zonaPerMedico[a.medicoId]),
+                    )
+                    .toList()
           ..sort((a, b) {
             // Ordina per data, poi per ora all'interno della stessa data
             final dataCmp = a.soloData.compareTo(b.soloData);
@@ -822,10 +817,7 @@ class ProssimiAppuntamentiScreen extends ConsumerWidget {
       final filename = 'appuntamenti_pianificati_$timestamp.xlsx';
 
       // Salva con FileSaver (cross-platform)
-      await FileSaver.instance.saveFile(
-        name: filename,
-        bytes: bytes,
-      );
+      await FileSaver.instance.saveFile(name: filename, bytes: bytes);
 
       if (context.mounted) {
         Navigator.of(context).pop();
@@ -848,5 +840,4 @@ class ProssimiAppuntamentiScreen extends ConsumerWidget {
       }
     }
   }
-
-  }
+}

@@ -26,7 +26,9 @@ Copy-Item env.example.json env.json   # poi incolla la chiave in env.json
 .\run.ps1 -d windows     # desktop
 
 # build compilata con la stessa configurazione
-flutter build apk --dart-define-from-file=env.json
+.\build-apk.ps1              # APK release universale
+.\build-apk.ps1 -Split       # un APK per architettura (più leggeri)
+.\build-apk.ps1 -Bundle      # .aab per il Play Store
 flutter build web --dart-define-from-file=env.json
 ```
 
@@ -113,7 +115,13 @@ flutter build web
 
 Test: `test/data/paged_fetch_test.dart`, `test/data/apply_mutations_test.dart`,
 `test/data/sqlite_store_test.dart`, `test/data/mutation_sync_test.dart`,
-`test/domain/scheduler_fascia_test.dart` (regressione: fascia scelta per lo slot).
+`test/domain/scheduler_fascia_test.dart` (regressione: fascia scelta per lo slot),
+`test/presentation/triple_filter_row_test.dart` (regressione: il dialog dei filtri
+non deve restare in caricamento se i dati arrivano dopo il tap),
+`test/presentation/appuntamenti_concordati_card_test.dart` (regressione: la card
+di Gestisci resta compatta e senza overflow),
+`test/presentation/prossimi_appuntamenti_gruppi_test.dart` (regressione: i
+"Saltati" stanno sotto una sola intestazione, i futuri per giorno).
 
 Smoke test end-to-end contro il backend reale (login anonimo, HomeScreen, Pianifica;
 non scrive dati). Solo desktop/mobile: `integration_test` non supporta il web.

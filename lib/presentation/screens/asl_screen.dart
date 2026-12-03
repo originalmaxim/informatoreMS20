@@ -15,6 +15,10 @@ class _AslScreenState extends ConsumerState<AslScreen> {
   final _formKey = GlobalKey<FormState>();
   late final TextEditingController _descrizioneCtrl;
 
+  /// ASL in modifica: `null` quando il dialog sta creando un nuovo record.
+  /// Serve solo a distinguere i due casi, il codice non cambia mai.
+  Asl? _inModifica;
+
   @override
   void initState() {
     super.initState();
@@ -28,42 +32,60 @@ class _AslScreenState extends ConsumerState<AslScreen> {
   }
 
   Future<void> _salvaAsl() async {
-    if (!_formKey.currentState!.validate()) return;
+    // Il chiamante ha già validato: il controllo resta per sicurezza, ma non
+    // deve far esplodere il caso in cui il Form sia già stato smontato.
+    if (!(_formKey.currentState?.validate() ?? false)) return;
 
-    // Se la lista non è caricata non possiamo calcolare un codice nuovo senza
-    // rischiare di sovrascrivere una ASL esistente: meglio fermarsi.
-    final aslAsync = ref.read(aslProvider);
-    if (!aslAsync.hasValue) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(aslAsync.hasError
-              ? 'Impossibile salvare: ${aslAsync.error}'
-              : 'Attendere il caricamento delle ASL.'),
-          backgroundColor: Theme.of(context).colorScheme.error,
-        ),
-      );
-      return;
+    final esistente = _inModifica;
+
+    // Il codice non cambia MAI in modifica: è la chiave primaria e il valore
+    // puntato da `distretti.codiceAsl`, quindi riscriverlo romperebbe i
+    // riferimenti (e il vincolo `on delete restrict` bloccherebbe
+    // l'eliminazione+reinserimento). In creazione va calcolato, e per farlo
+    // serve la lista completa: senza, si rischia di sovrascrivere una ASL.
+    final int codice;
+    if (esistente != null) {
+      codice = esistente.codice;
+    } else {
+      final aslAsync = ref.read(aslProvider);
+      if (!aslAsync.hasValue) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(aslAsync.hasError
+                ? 'Impossibile salvare: ${aslAsync.error}'
+                : 'Attendere il caricamento delle ASL.'),
+            backgroundColor: Theme.of(context).colorScheme.error,
+          ),
+        );
+        return;
+      }
+      final aslList = aslAsync.requireValue;
+      codice = aslList.isEmpty
+          ? 1
+          : (aslList.map((a) => a.codice).reduce((a, b) => a > b ? a : b) + 1);
     }
-    final aslList = aslAsync.requireValue;
-    final nuovoCodice = aslList.isEmpty
-        ? 1
-        : (aslList.map((a) => a.codice).reduce((a, b) => a > b ? a : b) + 1);
 
     final asl = Asl(
-      codice: nuovoCodice,
+      codice: codice,
       descrizione: _descrizioneCtrl.text,
     );
 
+    // Aggiornamento: `update`, che riscrive solo la descrizione e lascia il
+    // codice dov'è. Creazione: `save` (upsert).
+    final inModifica = esistente != null;
     try {
-      final result = await ref.read(salvaAslProvider)(asl);
+      final result = inModifica
+          ? await ref.read(aggiornaAslProvider)(asl)
+          : await ref.read(salvaAslProvider)(asl);
       _descrizioneCtrl.clear();
+      if (mounted) setState(() => _inModifica = null);
 
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(result.synced
-                ? 'ASL salvata'
-                : 'ASL salvata. In attesa di connessione per sincronizzare.'),
+                ? (inModifica ? 'ASL aggiornata' : 'ASL salvata')
+                : 'Salvata. In attesa di connessione per sincronizzare.'),
           ),
         );
       }
@@ -117,33 +139,70 @@ class _AslScreenState extends ConsumerState<AslScreen> {
     }
   }
 
-  void _mostraDialogAggiungi() {
+  /// Apre il dialog. Con [asl] valorizzata il dialog è in modifica: la
+  /// descrizione è precompilata e il codice (chiave primaria) è di sola
+  /// lettura.
+  void _mostraDialogAsl({Asl? asl}) {
+    _inModifica = asl;
+    _descrizioneCtrl.text = asl?.descrizione ?? '';
+
     showDialog(
       context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Aggiungi ASL'),
-        content: Form(
-          key: _formKey,
-          child: TextFormField(
-            controller: _descrizioneCtrl,
-            decoration: const InputDecoration(labelText: 'Descrizione'),
-            validator: (v) => v?.isEmpty ?? true ? 'Campo obbligatorio' : null,
+      builder: (context) {
+        final inModifica = asl != null;
+        return AlertDialog(
+          title: Text(inModifica ? 'Modifica ASL' : 'Aggiungi ASL'),
+          content: Form(
+            key: _formKey,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                // Il codice identifica la ASL ed è ciò che i distretti
+                // referenziano: in modifica si mostra e basta.
+                if (asl != null)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 16),
+                    child: InputDecorator(
+                      decoration: const InputDecoration(
+                        labelText: 'Codice ASL',
+                        border: OutlineInputBorder(),
+                        prefixIcon: Icon(Icons.tag_rounded),
+                        helperText: 'Non modificabile: i distretti lo usano come riferimento',
+                      ),
+                      child: Text('${asl.codice}'),
+                    ),
+                  ),
+                TextFormField(
+                  controller: _descrizioneCtrl,
+                  decoration: const InputDecoration(labelText: 'Descrizione'),
+                  validator: (v) =>
+                      v?.isEmpty ?? true ? 'Campo obbligatorio' : null,
+                ),
+              ],
+            ),
           ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Annulla'),
-          ),
-          TextButton(
-            onPressed: () {
-              Navigator.pop(context);
-              _salvaAsl();
-            },
-            child: const Text('Salva'),
-          ),
-        ],
-      ),
+          actions: [
+            TextButton(
+              onPressed: () {
+                Navigator.pop(context);
+                _descrizioneCtrl.clear();
+                if (mounted) setState(() => _inModifica = null);
+              },
+              child: const Text('Annulla'),
+            ),
+            TextButton(
+              onPressed: () {
+                // Validazione PRIMA di chiudere: con errori il dialog resta
+                // aperto e i dati inseriti non vanno persi.
+                if (!(_formKey.currentState?.validate() ?? false)) return;
+                Navigator.pop(context);
+                _salvaAsl();
+              },
+              child: const Text('Salva'),
+            ),
+          ],
+        );
+      },
     );
   }
 
@@ -170,9 +229,20 @@ class _AslScreenState extends ConsumerState<AslScreen> {
               return ListTile(
                 title: Text(asl.descrizione),
                 subtitle: Text('Codice: ${asl.codice}'),
-                trailing: IconButton(
-                  icon: const Icon(Icons.delete, color: Colors.red),
-                  onPressed: () => _eliminaAsl(asl),
+                trailing: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    IconButton(
+                      icon: const Icon(Icons.edit, color: Colors.blue),
+                      tooltip: 'Modifica',
+                      onPressed: () => _mostraDialogAsl(asl: asl),
+                    ),
+                    IconButton(
+                      icon: const Icon(Icons.delete, color: Colors.red),
+                      tooltip: 'Elimina',
+                      onPressed: () => _eliminaAsl(asl),
+                    ),
+                  ],
                 ),
               );
             },
@@ -182,7 +252,7 @@ class _AslScreenState extends ConsumerState<AslScreen> {
         error: (err, stack) => Center(child: Text('Errore: $err')),
       ),
       floatingActionButton: FloatingActionButton(
-        onPressed: _mostraDialogAggiungi,
+        onPressed: _mostraDialogAsl,
         child: const Icon(Icons.add),
       ),
     );

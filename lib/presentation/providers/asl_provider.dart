@@ -34,6 +34,16 @@ final salvaAslProvider = Provider((ref) {
   };
 });
 
+/// Provider per aggiornare una ASL esistente.
+final aggiornaAslProvider = Provider((ref) {
+  return (Asl asl) async {
+    final repo = ref.read(aslRepositoryProvider);
+    final result = await repo.update(asl);
+    ref.invalidate(aslProvider);
+    return result;
+  };
+});
+
 /// Provider per eliminare un'ASL.
 final eliminaAslProvider = Provider((ref) {
   return (int codice) async {

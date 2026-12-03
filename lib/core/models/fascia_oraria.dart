@@ -20,9 +20,23 @@ enum GiornoSettimana {
       GiornoSettimana.martedi => 'Martedì',
       GiornoSettimana.mercoledi => 'Mercoledì',
       GiornoSettimana.giovedi => 'Giovedì',
-      GiornoSettimana.venerdi => 'Venerica',
+      GiornoSettimana.venerdi => 'Venerdì',
       GiornoSettimana.sabato => 'Sabato',
       GiornoSettimana.domenica => 'Domenica',
+    };
+  }
+
+  /// Forma abbreviata a tre lettere, per le UI compatte (tendine, riepiloghi)
+  /// dove i nomi per esteso non entrano su una riga.
+  String get labelBreve {
+    return switch (this) {
+      GiornoSettimana.lunedi => 'Lun',
+      GiornoSettimana.martedi => 'Mar',
+      GiornoSettimana.mercoledi => 'Mer',
+      GiornoSettimana.giovedi => 'Gio',
+      GiornoSettimana.venerdi => 'Ven',
+      GiornoSettimana.sabato => 'Sab',
+      GiornoSettimana.domenica => 'Dom',
     };
   }
 
@@ -36,7 +50,8 @@ enum GiornoSettimana {
 class FasciaOraria extends Equatable {
   final String? id; // ID univoco della fascia (generato da Firestore o UUID)
   final String idMedico; // Foreign key al Medico
-  final int nr; // Numero progressivo a partire da 0 per ogni medico (0 = principale)
+  final int
+  nr; // Numero progressivo a partire da 0 per ogni medico (0 = principale)
   final int minutiInizio;
   final int minutiFine;
   final int slotDisponibili;
@@ -45,12 +60,16 @@ class FasciaOraria extends Equatable {
   final String zonaId; // Zona specifica per questa fascia (obbligatorio)
   final String? struttura; // Struttura/ente dell'appartenenza
   final String? indirizzo; // Indirizzo specifico per questa fascia
-  final int? tempoVisitaMinuti; // Durata visita in minuti (se diversa da quella di default)
-  final bool deleted; // Se true, la fascia è cancellata logicamente (non usata per scheduler)
-  final bool isFittizia; // Se true, fascia "segnaposto" usata solo per conservare i
-                        // dati anagrafici del medico (indirizzo/struttura/zona/distretto)
-                        // quando non ha orari reali. Sempre 00:00-00:00 domenica.
-  final String? idArea; // Area collegata alla fascia (chiave esterna, opzionale)
+  final int?
+  tempoVisitaMinuti; // Durata visita in minuti (se diversa da quella di default)
+  final bool
+  deleted; // Se true, la fascia è cancellata logicamente (non usata per scheduler)
+  final bool
+  isFittizia; // Se true, fascia "segnaposto" usata solo per conservare i
+  // dati anagrafici del medico (indirizzo/struttura/zona/distretto)
+  // quando non ha orari reali. Sempre 00:00-00:00 domenica.
+  final String?
+  idArea; // Area collegata alla fascia (chiave esterna, opzionale)
 
   const FasciaOraria({
     this.id,
@@ -79,15 +98,11 @@ class FasciaOraria extends Equatable {
     return giorniSettimana!.contains(GiornoSettimana.fromDateTime(giorno));
   }
 
-  TimeOfDay get inizio => TimeOfDay(
-    hour: minutiInizio ~/ 60,
-    minute: minutiInizio % 60,
-  );
+  TimeOfDay get inizio =>
+      TimeOfDay(hour: minutiInizio ~/ 60, minute: minutiInizio % 60);
 
-  TimeOfDay get fine => TimeOfDay(
-    hour: minutiFine ~/ 60,
-    minute: minutiFine % 60,
-  );
+  TimeOfDay get fine =>
+      TimeOfDay(hour: minutiFine ~/ 60, minute: minutiFine % 60);
 
   int get durataMinuti => minutiFine - minutiInizio;
 
@@ -181,8 +196,7 @@ class FasciaOraria extends Equatable {
     // Un `distrettoId` illeggibile NON deve diventare il distretto 1: sarebbe
     // un dato arbitrario attribuito al medico. Va segnalato.
     final int distrettoIdValue;
-    final Object? distrettoRaw =
-        json['distrettoId'] ?? json['idDistretto'];
+    final Object? distrettoRaw = json['distrettoId'] ?? json['idDistretto'];
     if (distrettoRaw == null) {
       throw FormatException(
         'Fascia "${fasciaId ?? '?'}": campo distrettoId mancante.',
@@ -210,9 +224,12 @@ class FasciaOraria extends Equatable {
       slotDisponibili: (json['slotDisponibili'] as num?)?.toInt() ?? 1,
       giorniSettimana: giorni,
       distrettoId: distrettoIdValue,
-      zonaId: json['zonaId'] as String? ?? json['zonaIdEsteso'] as String? ?? '',
-      struttura: json['struttura'] as String? ?? json['strutturaEstesa'] as String?,
-      indirizzo: json['indirizzo'] as String? ?? json['indirizzoEsteso'] as String?,
+      zonaId:
+          json['zonaId'] as String? ?? json['zonaIdEsteso'] as String? ?? '',
+      struttura:
+          json['struttura'] as String? ?? json['strutturaEstesa'] as String?,
+      indirizzo:
+          json['indirizzo'] as String? ?? json['indirizzoEsteso'] as String?,
       tempoVisitaMinuti: (json['tempoVisitaMinuti'] as num?)?.toInt(),
       deleted: json['deleted'] as bool? ?? false,
       isFittizia: json['isFittizia'] as bool? ?? false,
@@ -221,5 +238,20 @@ class FasciaOraria extends Equatable {
   }
 
   @override
-  List<Object?> get props => [id, idMedico, nr, minutiInizio, minutiFine, slotDisponibili, giorniSettimana, distrettoId, zonaId, struttura, indirizzo, tempoVisitaMinuti, deleted, isFittizia];
+  List<Object?> get props => [
+    id,
+    idMedico,
+    nr,
+    minutiInizio,
+    minutiFine,
+    slotDisponibili,
+    giorniSettimana,
+    distrettoId,
+    zonaId,
+    struttura,
+    indirizzo,
+    tempoVisitaMinuti,
+    deleted,
+    isFittizia,
+  ];
 }

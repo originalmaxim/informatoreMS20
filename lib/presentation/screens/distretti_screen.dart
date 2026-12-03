@@ -18,6 +18,10 @@ class _DistrettiScreenState extends ConsumerState<DistrettiScreen> {
   late final TextEditingController _nrDistrettoCtrl;
   int? _selectedCodiceAsl;
 
+  /// Distretto in modifica: `null` quando il dialog sta creando un nuovo
+  /// record. Serve solo a distinguere i due casi, il codice non cambia mai.
+  Distretto? _inModifica;
+
   @override
   void initState() {
     super.initState();
@@ -33,7 +37,9 @@ class _DistrettiScreenState extends ConsumerState<DistrettiScreen> {
   }
 
   Future<void> _salvaDistretto() async {
-    if (!_formKey.currentState!.validate()) return;
+    // Il chiamante ha già validato: il controllo resta per sicurezza, ma non
+    // deve far esplodere il caso in cui il Form sia già stato smontato.
+    if (!(_formKey.currentState?.validate() ?? false)) return;
     if (_selectedCodiceAsl == null) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Seleziona un\'ASL')),
@@ -41,45 +47,59 @@ class _DistrettiScreenState extends ConsumerState<DistrettiScreen> {
       return;
     }
 
-    // Se la lista non è caricata non possiamo calcolare un codice nuovo senza
-    // rischiare di sovrascrivere un distretto esistente: meglio fermarsi.
-    final distrettiAsync = ref.read(distrettoProvider);
-    if (!distrettiAsync.hasValue) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(distrettiAsync.hasError
-              ? 'Impossibile salvare: ${distrettiAsync.error}'
-              : 'Attendere il caricamento dei distretti.'),
-          backgroundColor: Theme.of(context).colorScheme.error,
-        ),
-      );
-      return;
-    }
-    final distrettiList = distrettiAsync.requireValue;
-    final nuovoCodice = distrettiList.isEmpty
-        ? 1
-        : (distrettiList.map((d) => d.codice).reduce((a, b) => a > b ? a : b) + 1);
-
+    final esistente = _inModifica;
     final nrDistretto = int.parse(_nrDistrettoCtrl.text);
+
+    // Il codice non cambia MAI in modifica: è la chiave primaria e il valore
+    // puntato da `fasceOrarie.distrettoId`, quindi riscriverlo romperebbe i
+    // riferimenti (e il vincolo `on delete restrict` bloccherebbe
+    // l'eliminazione+reinserimento). In creazione invece va calcolato, e per
+    // farlo serve la lista completa: senza, si rischia di sovrascrivere un
+    // distretto esistente.
+    final int codice;
+    if (esistente != null) {
+      codice = esistente.codice;
+    } else {
+      final distrettiAsync = ref.read(distrettoProvider);
+      if (!distrettiAsync.hasValue) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(distrettiAsync.hasError
+                ? 'Impossibile salvare: ${distrettiAsync.error}'
+                : 'Attendere il caricamento dei distretti.'),
+            backgroundColor: Theme.of(context).colorScheme.error,
+          ),
+        );
+        return;
+      }
+      final distrettiList = distrettiAsync.requireValue;
+      codice = distrettiList.isEmpty
+          ? 1
+          : (distrettiList.map((d) => d.codice).reduce((a, b) => a > b ? a : b) + 1);
+    }
+
     final distretto = Distretto(
-      codice: nuovoCodice,
+      codice: codice,
       nrDistretto: nrDistretto,
       descrizione: _descrizioneCtrl.text,
       codiceAsl: _selectedCodiceAsl!,
     );
 
+    // Aggiornamento: `update`, che riscrive solo i campi del form e lascia il
+    // codice dov'è. Creazione: `save` (upsert).
+    final inModifica = esistente != null;
     try {
-      final result = await ref.read(salvaDistrettoProvider)(distretto);
-      _descrizioneCtrl.clear();
-      _nrDistrettoCtrl.clear();
-      setState(() => _selectedCodiceAsl = null);
+      final result = inModifica
+          ? await ref.read(aggiornaDistrettoProvider)(distretto)
+          : await ref.read(salvaDistrettoProvider)(distretto);
+      _azzeraForm();
 
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(result.synced
-                ? 'Distretto salvato'
-                : 'Distretto salvato. In attesa di connessione per sincronizzare.'),
+                ? (inModifica ? 'Distretto aggiornato' : 'Distretto salvato')
+                : 'Salvato. In attesa di connessione per sincronizzare.'),
           ),
         );
       }
@@ -133,74 +153,153 @@ class _DistrettiScreenState extends ConsumerState<DistrettiScreen> {
     }
   }
 
-  void _mostraDialogAggiungi() {
+  /// Svuota il form e chiude l'eventuale modifica in corso.
+  /// Chiamata anche dopo un await: `mounted` evita il setState su uno State
+  /// già smontato.
+  void _azzeraForm() {
+    _descrizioneCtrl.clear();
+    _nrDistrettoCtrl.clear();
+    if (!mounted) return;
+    setState(() {
+      _selectedCodiceAsl = null;
+      _inModifica = null;
+    });
+  }
+
+  /// Apre il dialog. Con [distretto] valorizzato il dialog è in modifica:
+  /// i campi sono precompilati e il codice (chiave primaria) è di sola lettura.
+  void _mostraDialogDistretto({Distretto? distretto}) {
+    _inModifica = distretto;
+    if (distretto != null) {
+      _nrDistrettoCtrl.text = distretto.nrDistretto.toString();
+      _descrizioneCtrl.text = distretto.descrizione;
+      _selectedCodiceAsl = distretto.codiceAsl;
+    } else {
+      _azzeraForm();
+    }
+
     showDialog(
       context: context,
       builder: (context) {
+        final inModifica = distretto != null;
         return AlertDialog(
-          title: const Text('Aggiungi Distretto'),
-          content: Consumer(
-            builder: (context, ref, _) {
-              final aslAsync = ref.watch(aslProvider);
+          title: Text(inModifica ? 'Modifica Distretto' : 'Aggiungi Distretto'),
+          // `maxWidth` per allargare il dialog dove c'è spazio (desktop/web):
+          // la descrizione è lunga e in un campo stretto non si legge.
+          constraints: const BoxConstraints(maxWidth: 460),
+          content: SizedBox(
+            // `double.maxFinite` = tutta la larghezza concessa dal dialog:
+            // senza, la Column si dimensiona sul contenuto più stretto.
+            width: double.maxFinite,
+            // La descrizione può crescere in altezza: lo scroll evita
+            // l'overflow quando il campo si allunga o si apre la tastiera.
+            child: SingleChildScrollView(
+              child: Consumer(
+                builder: (context, ref, _) {
+                  final aslAsync = ref.watch(aslProvider);
 
-              return Form(
-                key: _formKey,
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    TextFormField(
-                      controller: _nrDistrettoCtrl,
-                      decoration: const InputDecoration(labelText: 'Nr Distretto'),
-                      keyboardType: TextInputType.number,
-                      validator: (v) => v?.isEmpty ?? true ? 'Campo obbligatorio' : null,
-                    ),
-                    const SizedBox(height: 16),
-                    TextFormField(
-                      controller: _descrizioneCtrl,
-                      decoration: const InputDecoration(labelText: 'Descrizione'),
-                      validator: (v) => v?.isEmpty ?? true ? 'Campo obbligatorio' : null,
-                    ),
-                    const SizedBox(height: 16),
-                    aslAsync.when(
-                      data: (aslList) {
-                        if (aslList.isEmpty) {
-                          return const Text(
-                            'Nessuna ASL disponibile. Aggiungine una prima.',
-                            style: TextStyle(color: Colors.red),
-                          );
-                        }
+                  return Form(
+                    key: _formKey,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        // Il codice identifica il distretto ed è ciò che le
+                        // fasce orarie referenziano: in modifica si mostra e
+                        // basta.
+                        if (distretto != null)
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 16),
+                            child: InputDecorator(
+                              decoration: const InputDecoration(
+                                labelText: 'Codice distretto',
+                                border: OutlineInputBorder(),
+                                prefixIcon: Icon(Icons.tag_rounded),
+                                helperText:
+                                    'Non modificabile: le fasce orarie lo usano come riferimento',
+                              ),
+                              child: Text('${distretto.codice}'),
+                            ),
+                          ),
+                        TextFormField(
+                          controller: _nrDistrettoCtrl,
+                          decoration: const InputDecoration(
+                            labelText: 'Nr Distretto',
+                          ),
+                          keyboardType: TextInputType.number,
+                          validator: (v) =>
+                              v?.isEmpty ?? true ? 'Campo obbligatorio' : null,
+                        ),
+                        const SizedBox(height: 16),
+                        TextFormField(
+                          controller: _descrizioneCtrl,
+                          // Descrizione lunga: campo multi-riga che va a capo e
+                          // cresce con il testo (`maxLines: null`), partendo già
+                          // alto abbastanza da leggerne un pezzo senza scrollare.
+                          minLines: 4,
+                          maxLines: null,
+                          keyboardType: TextInputType.multiline,
+                          textInputAction: TextInputAction.newline,
+                          decoration: const InputDecoration(
+                            labelText: 'Descrizione',
+                            // L'etichetta resta in alto, non al centro del box.
+                            alignLabelWithHint: true,
+                            border: OutlineInputBorder(),
+                          ),
+                          validator: (v) =>
+                              v?.isEmpty ?? true ? 'Campo obbligatorio' : null,
+                        ),
+                        const SizedBox(height: 16),
+                        aslAsync.when(
+                          data: (aslList) {
+                            if (aslList.isEmpty) {
+                              return const Text(
+                                'Nessuna ASL disponibile. Aggiungine una prima.',
+                                style: TextStyle(color: Colors.red),
+                              );
+                            }
 
-                        return DropdownButtonFormField<int>(
-                          value: _selectedCodiceAsl,
-                          decoration: const InputDecoration(labelText: 'ASL'),
-                          items: aslList.map((asl) => DropdownMenuItem(
-                                value: asl.codice,
-                                child: Text(asl.descrizione),
-                              )).toList(),
-                          onChanged: (v) => setState(() => _selectedCodiceAsl = v),
-                          validator: (v) => v == null ? 'Seleziona un\'ASL' : null,
-                        );
-                      },
-                      loading: () => const LinearProgressIndicator(),
-                      error: (_, __) => const Text('Errore nel caricamento ASL'),
+                            return DropdownButtonFormField<int>(
+                              // Il dialog è ricreato a ogni apertura: in
+                              // modifica il campo parte dalla ASL del distretto.
+                              initialValue: _selectedCodiceAsl,
+                              decoration:
+                                  const InputDecoration(labelText: 'ASL'),
+                              items: aslList
+                                  .map((asl) => DropdownMenuItem(
+                                        value: asl.codice,
+                                        child: Text(asl.descrizione),
+                                      ))
+                                  .toList(),
+                              onChanged: (v) =>
+                                  setState(() => _selectedCodiceAsl = v),
+                              validator: (v) =>
+                                  v == null ? 'Seleziona un\'ASL' : null,
+                            );
+                          },
+                          loading: () => const LinearProgressIndicator(),
+                          error: (_, __) =>
+                              const Text('Errore nel caricamento ASL'),
+                        ),
+                      ],
                     ),
-                  ],
-                ),
-              );
-            },
+                  );
+                },
+              ),
+            ),
           ),
           actions: [
             TextButton(
               onPressed: () {
                 Navigator.pop(context);
-                _nrDistrettoCtrl.clear();
-                _descrizioneCtrl.clear();
-                setState(() => _selectedCodiceAsl = null);
+                _azzeraForm();
               },
               child: const Text('Annulla'),
             ),
             TextButton(
               onPressed: () {
+                // Validazione PRIMA di chiudere: con errori il dialog resta
+                // aperto e i dati inseriti non vanno persi.
+                if (!(_formKey.currentState?.validate() ?? false)) return;
                 Navigator.pop(context);
                 _salvaDistretto();
               },
@@ -244,9 +343,21 @@ class _DistrettiScreenState extends ConsumerState<DistrettiScreen> {
               return ListTile(
                 title: Text(distretto.campoDescrittivo),
                 subtitle: Text('ASL: ${aslDescrizione ?? "Codice ${distretto.codiceAsl}"}'),
-                trailing: IconButton(
-                  icon: const Icon(Icons.delete, color: Colors.red),
-                  onPressed: () => _eliminaDistretto(distretto),
+                trailing: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    IconButton(
+                      icon: const Icon(Icons.edit, color: Colors.blue),
+                      tooltip: 'Modifica',
+                      onPressed: () =>
+                          _mostraDialogDistretto(distretto: distretto),
+                    ),
+                    IconButton(
+                      icon: const Icon(Icons.delete, color: Colors.red),
+                      tooltip: 'Elimina',
+                      onPressed: () => _eliminaDistretto(distretto),
+                    ),
+                  ],
                 ),
               );
             },
@@ -256,7 +367,7 @@ class _DistrettiScreenState extends ConsumerState<DistrettiScreen> {
         error: (err, stack) => Center(child: Text('Errore: $err')),
       ),
       floatingActionButton: FloatingActionButton(
-        onPressed: _mostraDialogAggiungi,
+        onPressed: _mostraDialogDistretto,
         child: const Icon(Icons.add),
       ),
     );
