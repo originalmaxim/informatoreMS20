@@ -30,13 +30,81 @@ Copy-Item env.example.json env.json   # poi incolla la chiave in env.json
 .\build-apk.ps1 -Split       # un APK per architettura (più leggeri)
 .\build-apk.ps1 -Bundle      # .aab per il Play Store
 flutter build web --dart-define-from-file=env.json
+
+# build web + deploy su Firebase Hosting (progetto da .firebaserc)
+.\deploy-web.ps1                     # compila in release e pubblica
+.\deploy-web.ps1 -Message "..."      # con un messaggio di release
+.\deploy-web.ps1 -SkipBuild          # pubblica il build/web esistente
 ```
+
+Il deploy passa sempre `--project` (letto da `.firebaserc`): la CLI Firebase tiene
+il progetto attivo in una config globale che ha la precedenza su `.firebaserc`,
+quindi senza il flag si rischia di pubblicare su un altro progetto. Non lanciare
+`firebase init hosting`: sovrascrive `firebase.json` e azzera le regole di cache.
+
+### Web app installabile (Android/Chrome e iPhone)
+
+Non c'è niente da configurare perché Chrome offra "Installa": lo fa già. E non è
+il service worker a deciderlo — Flutter dal 3.22 genera uno stub deprecato che si
+autodisinstalla, e va **lasciato com'è**. Un worker proprio è stato provato e poi
+**annullato**: partiva dalla diagnosi sbagliata che Chrome pretendesse un gestore
+`fetch`, mentre sul sito le due voci ("Installa" e "Crea scorciatoia") comparivano
+già. Se un domani "Installa" non comparisse più, la diagnosi da rifare è quella,
+non questa.
+
+Nel menu di Chrome le due voci fanno cose diverse, ed è l'unica scelta che conta:
+
+- **Installa** → una WebAPK: appare fra le app, apre **senza barra degli indirizzi**,
+  e si aggiorna da sola a ogni deploy (icona e nome compresi).
+- **Crea scorciatoia** → un segnalibro: apre con la barra, come una pagina web, e
+  icona/nome restano quelli del momento in cui è stato creato. Per cambiarla va
+  cancellata e rifatta.
+
+### Web app su iPhone (a tutto schermo)
+
+Aprire l'URL in Safari **non** può andare a tutto schermo: iOS non permette a una
+pagina web di nascondere la barra di Safari. Il "tutto schermo" si ottiene solo
+con **Condividi → Aggiungi a Home**: la voce diventa una web app che si apre
+senza barra, come un'app. Perché funzioni:
+
+- `web/index.html` → `apple-mobile-web-app-capable` (e `mobile-web-app-capable`),
+  `apple-mobile-web-app-status-bar-style: default`, `viewport-fit=cover`
+  (necessario perché Flutter riceva le zone sicure del notch come padding di
+  `MediaQuery`), `user-scalable=no` (niente zoom da pinch/doppio tap).
+- `web/manifest.json` → `display: standalone` (Android/Chrome).
+- I colori in `index.html`, `manifest.json` e in `firebase.json` (`theme-color`,
+  sfondo `#F4FBF9`, primario `#006A65`) devono restare allineati al `seedColor`
+  del tema in `lib/main.dart`: se cambia quello, cambiano tutti.
+- **NON** usare `apple-mobile-web-app-status-bar-style: black-translucent`: il
+  contenuto finirebbe sotto la barra, ma il testo della barra resterebbe bianco e
+  sarebbe invisibile sull'AppBar chiara.
+- `manifest.json` e `favicon.png` sono `no-cache` in `firebase.json`: senza,
+  dopo un deploy il nome/copie resterebbero quelli vecchi (iOS li prende dalla
+  cache al momento dell'aggiunta a Home, quindi **va rimossa e riaggiunta** per
+  rivedere nome e icona).
 
 In VS Code: *Run and Debug* → “Windows (Supabase)” / “Chrome (Supabase)”
 (`.vscode/launch.json` già configurato).
 
 La chiave pubblica (`anon` legacy oppure la nuova `sb_publishable_…`) è pubblica per design: la
 sicurezza sta nelle policy RLS. Mai nell'app la password del database o la `service_role`.
+
+## Accesso all'app — password del giorno
+
+La schermata di login chiede una **password calcolata dalla data di oggi** e non memorizzata da
+nessuna parte (`lib/core/auth/password_giornaliera.dart`):
+
+```
+<giorno-settimana>@<mese>@<anno>!
+```
+
+tre lettere minuscole per giorno della settimana e mese. Es. **venerdì 4 dicembre 2026 →
+`ven@dic@2026!`**. Il confronto ignora spazi ai bordi e maiuscole. La regola **non va mostrata
+nell'app** (campo "Password" e basta): chi ha il file compilato la può comunque leggere.
+
+Superato il controllo l'accesso al backend resta quello di sempre (login **anonimo** Supabase):
+questa password decide chi apre l'app, **non** cosa si può fare sui dati — quello resta nelle
+policy RLS, che non cambiano. È un filtro, non una protezione dei dati.
 
 ## Architecture
 
@@ -81,6 +149,23 @@ App Flutter per calendario medico con Riverpod state management. Struttura a lay
   (campo `Disattivata` nell'editor). La fascia resta in tabella, esce dallo
   scheduler, e gli appuntamenti storici che la referenziano continuano a
   risolvere struttura/indirizzo.
+- **I `proposti` NON sono in tabella**: lo scheduler li genera in memoria ad
+  ogni `calendarioProvider` e `CalendarioAppuntamento.esisteSuServer` è false.
+  Il loro `id` è un uuid effimero, rigenerato la volta dopo. Da qui due
+  conseguenze da non dimenticare:
+  - **MAI una `update` su un id non verificato**: in PostgreSQL un UPDATE che non
+    trova righe non è un errore, quindi la scrittura "riesce" e la modifica
+    sparisce in silenzio. `salvaAppuntamentoProvider` controlla prima se la riga
+    esiste e sceglie `update` o `save` (upsert); `CalendarioRepository` espone
+    entrambi.
+  - **Cancellare un proposto non tocca il server** (`SupabaseCalendarioRepository.delete`
+    non accoda nulla se l'id non è in tabella) e non è permanente: al massimo
+    ricompare alla prossima generazione. Per toglierlo davvero si salva come
+    `annullato` (priorità più alta del proposto nell'unione finale).
+- **Ogni eliminazione chiede conferma**, sempre, incluso lo swipe: il widget
+  `AppuntamentoRigaCompatta` ha `onDismiss` di tipo `Future<bool> Function()` e
+  anima via la card **solo** se il chiamante conferma. Lo swipe è offerto solo
+  dove `esisteSuServer` è true (i proposti non hanno nulla da cancellare).
 
 **Riverpod Providers**:
 - I repository sono costruiti su un `TableStore` preso da `tableStoreProvider('nomeTabella')`.
@@ -120,6 +205,17 @@ Test: `test/data/paged_fetch_test.dart`, `test/data/apply_mutations_test.dart`,
 non deve restare in caricamento se i dati arrivano dopo il tap),
 `test/presentation/appuntamenti_concordati_card_test.dart` (regressione: la card
 di Gestisci resta compatta e senza overflow),
+`test/presentation/appuntamenti_concordati_filtri_test.dart` (regressione:
+Gestisci usa gli stessi filtri di Pianifica — Distretti/Zone/Aree/Stato, dagli
+stessi provider condivisi — e li applica alla lista),
+`test/core/password_giornaliera_test.dart` (regressione: la password del giorno
+è `ven@dic@2026!` per il 4/12/2026, e i casi che deve respingere),
+`test/presentation/login_screen_test.dart` (regressione: senza la password di
+oggi non parte nessuna chiamata al backend),
+`test/data/calendario_delete_test.dart` (regressione: cancellare un id che non è
+in tabella — un proposto — non accoda nulla),
+`test/presentation/appuntamento_riga_dismiss_test.dart` (regressione: lo swipe
+anima via la card solo se la conferma è positiva),
 `test/presentation/prossimi_appuntamenti_gruppi_test.dart` (regressione: i
 "Saltati" stanno sotto una sola intestazione, i futuri per giorno).
 

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:informatoreMS20/core/extensions/date_time_extension.dart';
 import 'package:informatoreMS20/core/models/calendario_appuntamento.dart';
+import 'package:informatoreMS20/core/models/distretto.dart';
 import 'package:informatoreMS20/core/models/fascia_oraria.dart';
 import 'package:informatoreMS20/core/models/medico.dart';
 import 'package:informatoreMS20/data/remote/data_errors.dart';
@@ -9,12 +10,21 @@ import 'package:informatoreMS20/presentation/providers/medici_provider.dart';
 import 'package:informatoreMS20/presentation/providers/distretto_provider.dart';
 import 'package:informatoreMS20/presentation/providers/calendario_provider.dart';
 import 'package:informatoreMS20/presentation/providers/specializzazione_provider.dart';
+import 'package:informatoreMS20/presentation/providers/area_provider.dart';
+import 'package:informatoreMS20/presentation/providers/distretti_selezionati_provider.dart';
+import 'package:informatoreMS20/presentation/providers/stati_selezionati_provider.dart';
+import 'package:informatoreMS20/presentation/providers/zone_selezionate_provider.dart';
 import 'package:informatoreMS20/presentation/widgets/appuntamento_riga.dart';
+import 'package:informatoreMS20/presentation/widgets/triple_filter_row.dart';
 import 'appuntamento_edit_screen.dart';
 import 'package:uuid/uuid.dart';
 
 /// Schermata per gestire gli appuntamenti concordati.
-/// Layout moderno: ricerca, filtri rapidi, lista raggruppata per giorno.
+///
+/// In alto la ricerca libera (medico, struttura, indirizzo, note), poi gli
+/// stessi filtri di "Pianifica" — Distretti / Zone / Aree / Stato, dagli stessi
+/// provider condivisi — e in più i chip dell'intervallo date, che qui restano
+/// perché Gestisci lavora anche sul passato. La lista è raggruppata per giorno.
 class AppuntamentiConcordatiScreen extends ConsumerStatefulWidget {
   const AppuntamentiConcordatiScreen({super.key});
 
@@ -27,9 +37,6 @@ class _AppuntamentiConcordatiScreenState
     extends ConsumerState<AppuntamentiConcordatiScreen> {
   final TextEditingController _searchController = TextEditingController();
   String _searchQuery = '';
-
-  /// Filtro per stato: null = tutti, altrimenti stato specifico.
-  StatoCalendario? _statoFilter;
 
   /// Filtro rapido per range date. Il default è "da oggi in avanti": senza una
   /// selezione esplicita dell'utente gli appuntamenti passati non entrano in
@@ -47,6 +54,14 @@ class _AppuntamentiConcordatiScreenState
 
   @override
   Widget build(BuildContext context) {
+    // Stato corrente dei filtri: serve per decidere se mostrare "Reset filtri"
+    // nello stato vuoto, e per rimettere tutto a zero.
+    final filtriAttivi =
+        ref.watch(distrettiSelezionatiProvider).isNotEmpty ||
+        ref.watch(zoneSelezionateProvider).isNotEmpty ||
+        ref.watch(areeSelezionateProvider).isNotEmpty ||
+        ref.watch(statiSelezionatiProvider).isNotEmpty;
+
     return Scaffold(
       appBar: AppBar(
         title: const Text('Gestisci'),
@@ -67,9 +82,13 @@ class _AppuntamentiConcordatiScreenState
       body: Column(
         children: [
           _buildSearchBar(),
+          // Stessi filtri di "Pianifica": i provider sono condivisi tra le due
+          // schermate, quindi una selezione fatta qui si ritrova là (e
+          // viceversa). Il filtro stato ha senso qui quanto in Pianifica.
+          const TripleFilterRow(mostraFiltroStati: true),
           _buildFilterRow(),
           const Divider(height: 1),
-          Expanded(child: _buildGroupedList()),
+          Expanded(child: _buildGroupedList(filtriAttivi: filtriAttivi)),
         ],
       ),
     );
@@ -118,7 +137,7 @@ class _AppuntamentiConcordatiScreenState
     );
   }
 
-  // ── Riga di chip per stato e range rapido ──────────────────────────────
+  // ── Riga di chip per il range rapido ───────────────────────────────────
   Widget _buildFilterRow() {
     return SizedBox(
       height: 48,
@@ -126,13 +145,6 @@ class _AppuntamentiConcordatiScreenState
         scrollDirection: Axis.horizontal,
         padding: const EdgeInsets.symmetric(horizontal: 12),
         children: [
-          _statusChip(label: 'Tutti', value: null),
-          _statusChip(label: 'Concordati', value: StatoCalendario.concordato),
-          _statusChip(label: 'Proposti', value: StatoCalendario.proposto),
-          _statusChip(label: 'Confermati', value: StatoCalendario.confermato),
-          _statusChip(label: 'Fatti', value: StatoCalendario.fatto),
-          _statusChip(label: 'Annullati', value: StatoCalendario.annullato),
-          const VerticalDivider(width: 16, indent: 8, endIndent: 8),
           _rangeChip(_DateRangePreset.daOggi, 'Da oggi'),
           _rangeChip(_DateRangePreset.today, 'Oggi'),
           _rangeChip(_DateRangePreset.week, 'Settimana'),
@@ -140,22 +152,6 @@ class _AppuntamentiConcordatiScreenState
           _rangeChip(_DateRangePreset.all, 'Tutto'),
           _rangeChip(_DateRangePreset.custom, _customChipLabel),
         ],
-      ),
-    );
-  }
-
-  Widget _statusChip({
-    required String label,
-    required StatoCalendario? value,
-  }) {
-    // Con `_statoFilter == null` è attivo il chip "Tutti" (value == null).
-    final isActive = _statoFilter == value;
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
-      child: FilterChip(
-        label: Text(label),
-        selected: isActive,
-        onSelected: (_) => setState(() => _statoFilter = value),
       ),
     );
   }
@@ -192,18 +188,34 @@ class _AppuntamentiConcordatiScreenState
   }
 
   // ── Lista raggruppata per giorno ───────────────────────────────────────
-  Widget _buildGroupedList() {
+  Widget _buildGroupedList({required bool filtriAttivi}) {
     final calendarioAsync = ref.watch(calendarioProvider);
     final mediciAsync = ref.watch(mediciProvider);
     final specialMap = ref.watch(specializzazioneByIdProvider);
     final fasceById = ref.watch(fasciaByIdProvider);
     final distrettoByCodice = ref.watch(distrettoByCodiceProvider);
+    final fasciaPrincipaleMap = ref.watch(fasciaPrincipaleProvider);
+    final zonaPerMedico = ref.watch(zonaPerMedicoProvider);
+    final distrettoPerMedico = ref.watch(distrettoPerMedicoProvider);
+    final distrettiSelezionati = ref.watch(distrettiSelezionatiProvider);
+    final zoneSelezionate = ref.watch(zoneSelezionateProvider);
+    final areeSelezionate = ref.watch(areeSelezionateProvider);
+    final statiSelezionati = ref.watch(statiSelezionatiProvider);
 
     return calendarioAsync.when(
       data: (appuntamenti) {
-        final filtrati = _filter(appuntamenti);
+        final filtrati = _filter(
+          appuntamenti,
+          distrettiSelezionati: distrettiSelezionati,
+          zoneSelezionate: zoneSelezionate,
+          areeSelezionate: areeSelezionate,
+          statiSelezionati: statiSelezionati,
+          fasciaPrincipaleMap: fasciaPrincipaleMap,
+          zonaPerMedico: zonaPerMedico,
+          distrettoPerMedico: distrettoPerMedico,
+        );
         if (filtrati.isEmpty) {
-          return _emptyState();
+          return _emptyState(filtriAttivi: filtriAttivi);
         }
 
         // Ordina per data crescente
@@ -258,7 +270,13 @@ class _AppuntamentiConcordatiScreenState
                         );
                       }
                     },
-                    onDismiss: () => _deleteAppuntamento(app),
+                    // L'eliminazione è offerta solo sugli appuntamenti salvati
+                    // in tabella: i proposti sono solo generati in memoria, lo
+                    // swipe qui non avrebbe niente da cancellare. Per loro c'è
+                    // comunque il tap → "Elimina", che li toglie da questa
+                    // lista.
+                    onDismiss:
+                        app.esisteSuServer ? () => _confermaEliminazione(app) : null,
                   );
                 }),
               ],
@@ -271,7 +289,14 @@ class _AppuntamentiConcordatiScreenState
     );
   }
 
-  Widget _emptyState() {
+  Widget _emptyState({required bool filtriAttivi}) {
+    // I filtri condivisi (distretti/zone/aree/stato) vivono nei provider, non
+    // in questa schermata: azzerarli è l'unico modo per far riapparire le card.
+    final mostraReset =
+        _searchQuery.isNotEmpty ||
+        _rangePreset != _DateRangePreset.daOggi ||
+        filtriAttivi;
+
     return Center(
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -284,9 +309,7 @@ class _AppuntamentiConcordatiScreenState
               context,
             ).textTheme.titleMedium?.copyWith(color: Colors.grey.shade600),
           ),
-          if (_searchQuery.isNotEmpty ||
-              _statoFilter != null ||
-              _rangePreset != _DateRangePreset.daOggi) ...[
+          if (mostraReset) ...[
             const SizedBox(height: 4),
             Text(
               'Prova a modificare i filtri',
@@ -294,15 +317,7 @@ class _AppuntamentiConcordatiScreenState
             ),
             const SizedBox(height: 16),
             TextButton.icon(
-              onPressed: () {
-                setState(() {
-                  _searchController.clear();
-                  _searchQuery = '';
-                  _statoFilter = null;
-                  _rangePreset = _DateRangePreset.daOggi;
-                  _customRange = null;
-                });
-              },
+              onPressed: _resetFiltri,
               icon: const Icon(Icons.refresh_rounded),
               label: const Text('Reset filtri'),
             ),
@@ -312,13 +327,70 @@ class _AppuntamentiConcordatiScreenState
     );
   }
 
+  /// Azzera ricerca, intervallo date e i filtri condivisi con "Pianifica".
+  void _resetFiltri() {
+    setState(() {
+      _searchController.clear();
+      _searchQuery = '';
+      _rangePreset = _DateRangePreset.daOggi;
+      _customRange = null;
+    });
+    ref.read(distrettiSelezionatiProvider.notifier).clearAll();
+    ref.read(zoneSelezionateProvider.notifier).clearAll();
+    ref.read(areeSelezionateProvider.notifier).clearAll();
+    ref.read(statiSelezionatiProvider.notifier).clearAll();
+  }
+
   // ── Filtri ─────────────────────────────────────────────────────────────
-  List<CalendarioAppuntamento> _filter(List<CalendarioAppuntamento> tutti) {
+  /// Stessi criteri di "Pianifica" (distretto/zona/area della fascia
+  /// principale del medico, più lo stato), con in aggiunta il filtro intervallo
+  /// date e la ricerca libera, che qui restano.
+  List<CalendarioAppuntamento> _filter(
+    List<CalendarioAppuntamento> tutti, {
+    required Set<int> distrettiSelezionati,
+    required Set<String> zoneSelezionate,
+    required Set<String> areeSelezionate,
+    required Set<StatoCalendario> statiSelezionati,
+    required Map<String, FasciaOraria> fasciaPrincipaleMap,
+    required Map<String, String> zonaPerMedico,
+    required Map<String, Distretto> distrettoPerMedico,
+  }) {
     Iterable<CalendarioAppuntamento> result = tutti;
 
-    // Filtro stato (null = tutti gli stati)
-    if (_statoFilter != null) {
-      result = result.where((a) => a.stato == _statoFilter);
+    // Filtro stato: gli stessi provider di Pianifica. Set vuoto = nessun filtro
+    // esplicito: qui però la lista base è già completa (in Pianifica il default
+    // nasconde i conclusi), quindi l'assenza di selezione non nasconde nulla.
+    if (statiSelezionati.isNotEmpty) {
+      result = result.where((a) => statiSelezionati.contains(a.stato));
+    }
+
+    // Filtri anagrafici: se non c'è nessuna selezione si salta tutto il
+    // lavoro di lookup (comportamento identico, solo più rapido).
+    final hasFiltri =
+        distrettiSelezionati.isNotEmpty ||
+        zoneSelezionate.isNotEmpty ||
+        areeSelezionate.isNotEmpty;
+    if (hasFiltri) {
+      result = result.where((a) {
+        if (zoneSelezionate.isNotEmpty &&
+            !zoneSelezionate.contains(zonaPerMedico[a.medicoId])) {
+          return false;
+        }
+        if (distrettiSelezionati.isNotEmpty) {
+          final distretto = distrettoPerMedico[a.medicoId];
+          if (distretto == null ||
+              !distrettiSelezionati.contains(distretto.codice)) {
+            return false;
+          }
+        }
+        if (areeSelezionate.isNotEmpty) {
+          final idArea = fasciaPrincipaleMap[a.medicoId]?.idArea;
+          if (idArea == null || !areeSelezionate.contains(idArea)) {
+            return false;
+          }
+        }
+        return true;
+      });
     }
 
     // Filtro range rapido
@@ -374,13 +446,28 @@ class _AppuntamentiConcordatiScreenState
     return result.toList();
   }
 
-  Future<void> _deleteAppuntamento(CalendarioAppuntamento app) async {
+  /// Chiede conferma e cancella. Ritorna true solo se la cancellazione è stata
+  /// confermata e portata a termine: lo swipe della riga usa questo valore per
+  /// sapere se animare via la card.
+  ///
+  /// I proposti non sono righe in tabella (lo scheduler li genera in memoria
+  /// ad ogni generazione): per loro la conferma lo dice chiaramente e la
+  /// cancellazione non tocca il server.
+  Future<bool> _confermaEliminazione(CalendarioAppuntamento app) async {
+    final inTabella = app.esisteSuServer;
+
     final confirm = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('Elimina appuntamento'),
         content: Text(
-          'Eliminare l\'appuntamento del ${app.soloData.formatItalia()} alle ${app.oraFormattata}?',
+          inTabella
+              ? 'Eliminare l\'appuntamento del ${app.soloData.formatItalia()} alle ${app.oraFormattata}?'
+              : 'Questo appuntamento non è ancora stato salvato: è una proposta '
+                  'generata dal calendario, non una riga in tabella.\n\n'
+                  'Toglierlo lo fa sparire da questo elenco; potrà ricomparire '
+                  'alla prossima generazione del calendario se il giorno resta '
+                  'libero. Continuare?',
         ),
         actions: [
           TextButton(
@@ -396,22 +483,30 @@ class _AppuntamentiConcordatiScreenState
       ),
     );
 
-    if (confirm == true) {
-      try {
-        await ref.read(eliminaAppuntamentoProvider)(app.id);
-        if (!mounted) return;
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(const SnackBar(content: Text('Appuntamento eliminato')));
-      } on DataException catch (e) {
-        if (!mounted) return;
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(e.message),
-            backgroundColor: Theme.of(context).colorScheme.error,
+    if (confirm != true) return false;
+
+    try {
+      await ref.read(eliminaAppuntamentoProvider)(app.id);
+      if (!mounted) return true;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            inTabella
+                ? 'Appuntamento eliminato'
+                : 'Proposta rimossa dall\'elenco',
           ),
-        );
-      }
+        ),
+      );
+      return true;
+    } on DataException catch (e) {
+      if (!mounted) return false;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(e.message),
+          backgroundColor: Theme.of(context).colorScheme.error,
+        ),
+      );
+      return false;
     }
   }
 

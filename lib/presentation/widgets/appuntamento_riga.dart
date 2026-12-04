@@ -46,7 +46,11 @@ class AppuntamentoRigaCompatta extends StatelessWidget {
   final VoidCallback onTap;
 
   /// Se valorizzato, la card si può scorrere verso sinistra per eliminare.
-  final VoidCallback? onDismiss;
+  ///
+  /// Ritorna true solo se l'eliminazione è stata confermata: la card usa il
+  /// valore per decidere se animare via la riga. Chi la implementa DEVE
+  /// chiedere conferma prima di cancellare.
+  final Future<bool> Function()? onDismiss;
 
   @override
   Widget build(BuildContext context) {
@@ -245,8 +249,9 @@ class AppuntamentoRigaCompatta extends StatelessWidget {
           child: Icon(Icons.delete_rounded, color: Colors.red.shade700),
         ),
         confirmDismiss: (_) async {
-          dismiss();
-          return false; // la cancellazione effettiva è gestita dalla conferma
+          // La conferma vive nel chiamante: qui si aspetta la sua risposta e si
+          // anima via la riga solo se la cancellazione è stata confermata.
+          return dismiss();
         },
         child: card,
       ),

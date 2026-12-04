@@ -39,6 +39,17 @@ extension CalendarioAppuntamentoScadutoX on CalendarioAppuntamento {
         (stato == StatoCalendario.concordato || stato == StatoCalendario.confermato) &&
         soloData.isBefore(oggi);
   }
+
+  /// true se la riga esiste davvero nella tabella `calendario_appuntamenti`.
+  ///
+  /// I proposti sono generati dallo scheduler **in memoria** ad ogni
+  /// generazione del calendario e non vengono mai scritti in tabella: per loro
+  /// [id] è un uuid effimero, rigenerato la volta dopo. Cancellare un proposto
+  /// non tocca quindi nulla sul server e non è nemmeno qualcosa che si possa
+  /// "annullare" — la voce ricompare alla prossima generazione (a meno che uno
+  /// stesso giorno non venga occupato da un appuntamento salvato). Gli altri
+  /// stati sono invece righe vere, salvate dall'app o dallo scheduler.
+  bool get esisteSuServer => stato != StatoCalendario.proposto;
 }
 
 /// Modello per un appuntamento nel calendario (storico + futuri + proposti).

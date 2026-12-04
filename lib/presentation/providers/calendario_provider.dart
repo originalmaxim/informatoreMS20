@@ -140,10 +140,24 @@ final calendarioProvider = FutureProvider<List<CalendarioAppuntamento>>((ref) as
 });
 
 /// Provider per salvare un appuntamento nel calendario.
+///
+/// Prima di scrivere controlla se la riga esiste già in tabella. Serve per i
+/// **proposti**: lo scheduler li genera in memoria, quindi hanno un id che in
+/// tabella non c'è. Un `upsert` va bene lo stesso (inserisce la riga nuova), ma
+/// un `update` su quell'id non troverebbe nulla: in PostgreSQL un UPDATE che
+/// non tocca righe non è un errore, quindi la mutazione risulterebbe riuscita e
+/// la modifica sparirebbe in silenzio. Un `upsert` invece va sempre bene.
 final salvaAppuntamentoProvider = Provider((ref) {
   return (CalendarioAppuntamento appuntamento) async {
     final repo = ref.read(calendarioRepositoryProvider);
-    final result = await repo.save(appuntamento);
+
+    final esistenti = await repo.getAll();
+    final inTabella = esistenti.any((a) => a.id == appuntamento.id);
+
+    final result = inTabella
+        ? await repo.update(appuntamento)
+        : await repo.save(appuntamento);
+
     // Forza refresh incrementando il trigger
     ref.read(refreshTriggerProvider.notifier).update((v) => v + 1);
     return result;

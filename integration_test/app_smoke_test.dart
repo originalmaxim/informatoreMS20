@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 
+import 'package:informatoreMS20/core/auth/password_giornaliera.dart';
 import 'package:informatoreMS20/core/models/calendario_appuntamento.dart';
 import 'package:informatoreMS20/main.dart';
 import 'package:informatoreMS20/presentation/providers/calendario_provider.dart';
@@ -13,9 +14,9 @@ import 'package:informatoreMS20/presentation/screens/prossimi_appuntamenti_scree
 
 /// Smoke test end-to-end sul dispositivo reale, con il backend vero.
 ///
-/// Esegue: avvio → inizializzazione Supabase → login anonimo → HomeScreen,
-/// poi apre "Pianifica" (che esegue lo scheduler) e verifica che non compaia
-/// un errore. Non scrive dati.
+/// Esegue: avvio → inizializzazione Supabase → password del giorno → login
+/// anonimo → HomeScreen, poi apre "Pianifica" (che esegue lo scheduler) e
+/// verifica che non compaia un errore. Non scrive dati.
 ///
 ///   flutter test integration_test\app_smoke_test.dart -d windows \
 ///     --dart-define-from-file=env.json
@@ -49,6 +50,12 @@ void main() {
     final haBottoneAccedi = find.text('Accedi').evaluate().isNotEmpty;
     debugPrint('login richiesto: $haBottoneAccedi');
     if (haBottoneAccedi) {
+      // La password è calcolata dalla data di oggi: senza di essa il tap su
+      // "Accedi" viene respinto e la HomeScreen non compare mai.
+      await tester.enterText(
+        find.byType(TextField),
+        passwordDelGiorno(DateTime.now()),
+      );
       await tester.tap(find.text('Accedi'));
     }
     await attendi(

@@ -499,47 +499,69 @@ class _AppuntamentoEditScreenState
   }
 
   Future<void> _elimina() async {
+    // Un proposto è solo generato in memoria: non è una riga in tabella e una
+    // cancellazione non toccherebbe nulla, sparendo solo da questa schermata —
+    // e ricomparendo alla prossima generazione del calendario. Per toglierlo
+    // davvero dall'elenco lo si salva come "annullato": nell'unione finale lo
+    // stato annullato ha priorità sul proposto generato, quindi resta come
+    // traccia e non viene rigenerato.
+    final inTabella = widget.appuntamento.esisteSuServer;
+
     final conferma = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Confermi l\'eliminazione?'),
+        title: Text(inTabella ? 'Confermi l\'eliminazione?' : 'Annulla la proposta'),
         content: Text(
-          'L\'appuntamento del ${widget.appuntamento.soloData.formatItalia()} verrà rimosso.',
+          inTabella
+              ? 'L\'appuntamento del ${widget.appuntamento.soloData.formatItalia()} verrà rimosso.'
+              : 'Questo appuntamento non è ancora stato salvato: è una proposta '
+                  'del calendario. Verrà segnata come annullata e non comparirà '
+                  'più tra le proposte.',
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
-            child: const Text('Annulla'),
+            child: const Text('No'),
           ),
           TextButton(
             onPressed: () => Navigator.pop(context, true),
             style: TextButton.styleFrom(foregroundColor: Colors.red),
-            child: const Text('Elimina'),
+            child: Text(inTabella ? 'Elimina' : 'Annulla proposta'),
           ),
         ],
       ),
     );
 
-    if (conferma == true && mounted) {
-      try {
+    if (conferma != true || !mounted) return;
+
+    try {
+      if (inTabella) {
         await ref
             .read(calendarioRepositoryProvider)
             .delete(widget.appuntamento.id);
-        ref.invalidate(calendarioProvider);
-        if (!mounted) return;
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(const SnackBar(content: Text('Appuntamento eliminato')));
-        Navigator.of(context).pop();
-      } on DataException catch (e) {
-        if (!mounted) return;
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(e.message),
-            backgroundColor: Theme.of(context).colorScheme.error,
-          ),
+      } else {
+        await ref.read(salvaAppuntamentoProvider)(
+          widget.appuntamento.copyWith(stato: StatoCalendario.annullato),
         );
       }
+      ref.invalidate(calendarioProvider);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            inTabella ? 'Appuntamento eliminato' : 'Proposta annullata',
+          ),
+        ),
+      );
+      Navigator.of(context).pop();
+    } on DataException catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(e.message),
+          backgroundColor: Theme.of(context).colorScheme.error,
+        ),
+      );
     }
   }
 }

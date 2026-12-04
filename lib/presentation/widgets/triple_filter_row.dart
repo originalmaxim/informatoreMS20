@@ -12,7 +12,7 @@ import 'package:informatoreMS20/presentation/providers/zone_provider.dart';
 import 'package:informatoreMS20/presentation/providers/zone_selezionate_provider.dart';
 
 /// Riga compatta con i filtri Distretti / Zone / Aree (+ Stati, opzionale),
-/// condivisa tra la schermata Medici e la schermata Pianifica.
+/// condivisa tra le schermate Medici, Pianifica e Gestisci.
 ///
 /// Ogni campo mostra solo la caption sul bordo e l'icona al centro (nessun
 /// testo). L'icona si accentua quando il filtro ha delle selezioni attive e il
@@ -22,7 +22,7 @@ class TripleFilterRow extends ConsumerWidget {
   const TripleFilterRow({super.key, this.mostraFiltroStati = false});
 
   /// Il filtro per stato ha senso solo dove si mostrano appuntamenti
-  /// (Pianifica), non nella lista medici.
+  /// (Pianifica, Gestisci), non nella lista medici.
   final bool mostraFiltroStati;
 
   @override
@@ -148,7 +148,7 @@ class TripleFilterRow extends ConsumerWidget {
             // iscritto al provider e si ricostruisce quando i dati arrivano.
             // Con un AsyncValue catturato al momento del tap il dialog
             // restava in "loading" per sempre (il tap avviene prima che la
-            // tabella sia mai stata letta in Pianifica).
+            // tabella sia mai stata letta in Pianifica o in Gestisci).
             Widget buildLista(List<T> items) {
               if (items.isEmpty) {
                 return const Padding(

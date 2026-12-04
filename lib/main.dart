@@ -1,3 +1,6 @@
+// `kIsWeb` non è esportato da `material.dart`: va preso da `foundation.dart`
+// (`widgets.dart` la esporta solo con `show Brightness, UniqueKey`).
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:informatoreMS20/core/providers/supabase_provider.dart';
@@ -50,6 +53,30 @@ class MyApp extends ConsumerWidget {
                 borderRadius: BorderRadius.circular(12),
               ),),
           ),
+          // Su web la finestra del browser è molto più larga di un telefono e
+          // l'app è un layout da telefono: senza vincolo si stira su tutta la
+          // pagina. Qui la si centra in una colonna da 480 px.
+          //
+          // Su un telefono il vincolo è inerte (lo schermo è più stretto di
+          // 480) e la pagina resta a tutta larghezza.
+          //
+          // `builder` avvolge il Navigator, quindi il vincolo vale per tutte
+          // le schermate raggiunte con Navigator.push, non solo per la home.
+          //
+          // Su Android/iOS/desktop `kIsWeb` è false e si restituisce `child`
+          // invariato: nessuna modifica al comportamento mobile.
+          builder: (context, child) {
+            if (!kIsWeb) return child!;
+            return ColoredBox(
+              color: Theme.of(context).colorScheme.surfaceContainerHighest,
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 480),
+                  child: child!,
+                ),
+              ),
+            );
+          },
           home: isAuthenticated ? const HomeScreen() : const LoginScreen(),
         );
       },

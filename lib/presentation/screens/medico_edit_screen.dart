@@ -309,6 +309,35 @@ class _MedicoEditScreenState extends ConsumerState<MedicoEditScreen> {
                     onPressed: () async {
                       final fasciaId = fascia.id;
                       if (fasciaId == null) return;
+
+                      // Conferma prima di toccare la tabella: il tasto è
+                      // accanto a "Modifica" e una fascia cancellata per sbaglio
+                      // non si recupera.
+                      final conferma = await showDialog<bool>(
+                        context: context,
+                        builder: (ctx) => AlertDialog(
+                          title: const Text('Elimina fascia oraria'),
+                          content: Text(
+                            'Vuoi eliminare la fascia '
+                            '${fascia.inizio.formatTime()} – ${fascia.fine.formatTime()}?',
+                          ),
+                          actions: [
+                            TextButton(
+                              onPressed: () => Navigator.pop(ctx, false),
+                              child: const Text('Annulla'),
+                            ),
+                            TextButton(
+                              onPressed: () => Navigator.pop(ctx, true),
+                              style: TextButton.styleFrom(
+                                foregroundColor: Colors.red,
+                              ),
+                              child: const Text('Elimina'),
+                            ),
+                          ],
+                        ),
+                      );
+                      if (conferma != true || !mounted) return;
+
                       try {
                         // Cancellazione fisica: se ci sono appuntamenti
                         // collegati il database la rifiuta (foreign key) e la

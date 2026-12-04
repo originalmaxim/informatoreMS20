@@ -27,14 +27,39 @@ class SupabaseCalendarioRepository implements CalendarioRepository {
   }
 
   @override
+  Future<WriteResult> update(CalendarioAppuntamento appuntamento) {
+    // La riga esiste già: si aggiornano solo i campi, senza toccare la chiave.
+    final json = appuntamento.toJson();
+    json.remove('id');
+    return _store.write(
+      Mutation.update(_store.table, _store.pk, appuntamento.id, json),
+    );
+  }
+
+  @override
   Future<WriteResult> updateStato(String id, StatoCalendario nuovoStato) {
     return _store.write(
       Mutation.update(_store.table, _store.pk, id, {'stato': nuovoStato.name}),
     );
   }
 
+  /// Cancellazione condizionata.
+  ///
+  /// I proposti sono generati dallo scheduler in memoria e non esistono in
+  /// tabella: per loro non si costruisce nemmeno la mutazione, perché una
+  /// `DELETE ... WHERE id = <uuid effimero>` non cancella nulla e, marcata
+  /// "failed", resterebbe appesa in coda per sempre (le operazioni pendenti non
+  /// si eliminano da sole). Si risponde "fatto" e basta.
+  ///
+  /// Per una riga vera (concordato/confermato/fatto/annullato) la mutazione si
+  /// costruisce come prima.
   @override
-  Future<WriteResult> delete(String id) {
+  Future<WriteResult> delete(String id) async {
+    final righe = await _store.getAllRows();
+    final esiste = righe.any((r) => r['id'].toString() == id);
+    if (!esiste) {
+      return const WriteResult(mutationId: '', synced: true);
+    }
     return _store.write(
       Mutation.delete(_store.table, _store.pk, id),
     );

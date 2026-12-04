@@ -18,21 +18,91 @@
 
   <meta charset="UTF-8">
   <meta content="IE=Edge" http-equiv="X-UA-Compatible">
-  <meta name="description" content="A new Flutter project.">
+  <meta name="description" content="Informatore Medico Scientifico">
+
+  <!--
+    `viewport-fit=cover` fa arrivare alla pagina le zone sicure di iPhone
+    (notch in alto, barra home in basso) tramite env(safe-area-inset-*): Flutter
+    le legge e le espone come padding del MediaQuery, che AppBar e NavigationBar
+    rispettano da sole. Senza, iOS terrebbe comunque il contenuto al riparo, ma
+    con una fascia del browser sopra e sotto.
+
+    `user-scalable=no` toglie lo zoom da pinch e il doppio-tap: su una pagina
+    che vuole sembrare un'app lo zoom accidentale stona.
+  -->
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 
   <!-- iOS meta tags & icons -->
+  <!--
+    `mobile-web-app-capable` è lo standard; `apple-mobile-web-app-capable` è la
+    versione che serve a iOS. Servono ENTRAMBI perché a seconda della versione
+    di Safari l'uno o l'altro viene ignorato.
+  -->
   <meta name="mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-status-bar-style" content="black">
-  <meta name="apple-mobile-web-app-title" content="informatoreMS20">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <!--
+    `default` = barra di stato chiara con testo scuro, che si fonde col tema
+    chiaro dell'app (superficie #F4FBF9). NON usare `black-translucent`: il
+    contenuto passerebbe sotto la barra, ma il testo della barra resterebbe
+    bianco e risulterebbe invisibile sull'AppBar chiara. `black` darebbe una
+    barra nera staccata dal resto.
+  -->
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="Informatore">
   <link rel="apple-touch-icon" href="icons/Icon-192.png">
+
+  <!-- Colora la barra di Chrome su Android e il bordo di sistema: colore
+       primario del tema dell'app. -->
+  <meta name="theme-color" content="#006A65">
 
   <!-- Favicon -->
   <link rel="icon" type="image/png" href="favicon.png"/>
 
-  <title>informatoreMS20</title>
+  <title>Informatore Medico Scientifico</title>
   <link rel="manifest" href="manifest.json">
+
+  <style>
+    /* Sfondo e splash coerenti col tema dell'app (superficie #F4FBF9, primario
+       #006A65): senza, fra il caricamento di CanvasKit e il primo frame di
+       Flutter si vede un lampo bianco. Se cambia il `seedColor` in main.dart
+       vanno aggiornati anche questi valori, il manifest e `theme-color`. */
+    html, body {
+      margin: 0;
+      padding: 0;
+      height: 100%;
+      background-color: #F4FBF9;
+      /* Niente rimbalzo elastico della pagina: il contenuto lo gestisce Flutter. */
+      overscroll-behavior: none;
+      /* Il tocco non evidenzia i link come su una pagina web. */
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    /* Splash minimale: resta sotto la canvas di Flutter, che lo copre appena
+       dipinge il primo frame. Se il bootstrap non parte, resta il cerchio. */
+    #splash {
+      position: fixed;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background-color: #F4FBF9;
+    }
+    #splash .cerchio {
+      width: 52px;
+      height: 52px;
+      border: 4px solid #9DF2EA;
+      border-top-color: #006A65;
+      border-radius: 50%;
+      animation: gira 0.9s linear infinite;
+    }
+    @keyframes gira {
+      to { transform: rotate(360deg); }
+    }
+  </style>
 </head>
 <body>
+  <div id="splash"><div class="cerchio"></div></div>
+
   <!--
     You can customize the "flutter_bootstrap.js" script.
     This is useful to provide a custom configuration to the Flutter loader

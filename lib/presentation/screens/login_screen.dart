@@ -1,23 +1,69 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:informatoreMS20/core/auth/password_giornaliera.dart';
 import 'package:informatoreMS20/presentation/providers/auth_provider.dart';
 
+/// Schermata di accesso: una password, calcolata dalla data di oggi.
+///
+/// La regola di calcolo NON è mostrata qui (né altrove nell'app): chi ha il
+/// file compilato la può leggere comunque, ma stamparla a schermo la
+/// regalerebbe a chiunque apra l'app. La password si digita e basta.
+///
+/// Superato il controllo, l'accesso al backend resta quello di sempre (login
+/// anonimo Supabase): questa schermata decide chi apre l'app, non cosa si può
+/// fare sui dati — quello resta nelle policy RLS.
 class LoginScreen extends ConsumerStatefulWidget {
-  const LoginScreen({super.key});
+  const LoginScreen({super.key, this.accedi});
+
+  /// Accesso effettivo al backend. Di default è `authProvider.login()`; il
+  /// parametro esiste per poter provare la schermata senza toccare la rete.
+  final Future<void> Function(WidgetRef ref)? accedi;
 
   @override
   ConsumerState<LoginScreen> createState() => _LoginScreenState();
 }
 
 class _LoginScreenState extends ConsumerState<LoginScreen> {
+  final TextEditingController _passwordCtrl = TextEditingController();
   bool _loading = false;
+
+  /// true dopo un tentativo con password sbagliata: accende l'errore sotto il
+  /// campo e si spegne alla prima modifica del testo.
+  bool _passwordSbagliata = false;
+
+  /// true = password coperta (pallini). L'occhio nel campo la scopre per
+  /// controllare cosa si sta digitando.
+  bool _oscura = true;
+
+  @override
+  void dispose() {
+    _passwordCtrl.dispose();
+    super.dispose();
+  }
 
   Future<void> _doLogin() async {
     if (_loading) return;
-    setState(() => _loading = true);
+
+    // Il controllo è locale e viene prima di qualunque chiamata di rete: chi
+    // non ha la password di oggi non arriva a toccare il backend.
+    if (!passwordValida(_passwordCtrl.text)) {
+      setState(() => _passwordSbagliata = true);
+      return;
+    }
+
+    setState(() {
+      _passwordSbagliata = false;
+      _loading = true;
+    });
+
     try {
-      await ref.read(authProvider.notifier).login();
+      final accedi = widget.accedi;
+      if (accedi != null) {
+        await accedi(ref);
+      } else {
+        await ref.read(authProvider.notifier).login();
+      }
     } on AuthException catch (e) {
       _showError(_authErrorMessage(e));
     } catch (e) {
@@ -87,6 +133,40 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                     ),
               ),
               const SizedBox(height: 40),
+              TextField(
+                controller: _passwordCtrl,
+                obscureText: _oscura,
+                autocorrect: false,
+                enableSuggestions: false,
+                textInputAction: TextInputAction.go,
+                onSubmitted: (_) => _doLogin(),
+                // L'errore si spegne appena si corregge: resta acceso solo
+                // finché il campo non viene toccato.
+                onChanged: (_) {
+                  if (_passwordSbagliata) {
+                    setState(() => _passwordSbagliata = false);
+                  }
+                },
+                decoration: InputDecoration(
+                  labelText: 'Password',
+                  prefixIcon: const Icon(Icons.lock_outline_rounded),
+                  suffixIcon: IconButton(
+                    tooltip: _oscura ? 'Mostra password' : 'Nascondi password',
+                    icon: Icon(
+                      _oscura
+                          ? Icons.visibility_outlined
+                          : Icons.visibility_off_outlined,
+                    ),
+                    onPressed: () => setState(() => _oscura = !_oscura),
+                  ),
+                  filled: true,
+                  fillColor: Theme.of(context).colorScheme.surface,
+                  border: const OutlineInputBorder(),
+                  errorText:
+                      _passwordSbagliata ? 'Password non valida.' : null,
+                ),
+              ),
+              const SizedBox(height: 20),
               SizedBox(
                 width: double.infinity,
                 height: 56,
