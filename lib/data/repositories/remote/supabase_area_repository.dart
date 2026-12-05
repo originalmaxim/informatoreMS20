@@ -13,22 +13,30 @@ class SupabaseAreaRepository implements AreaRepository {
   Future<List<Area>> getAll() async {
     final rows = await _store.getAllRows();
     return rows
-        .map((row) => Area(
-              id: row['id'] as String,
-              nome: row['Area'] as String? ?? '',
-            ))
+        .map((row) {
+          // `Nome` è il nome breve, `Area` la descrizione estesa: colonne
+          // fisiche maiuscole, come i vecchi campi Firestore. Il fallback
+          // incrociato copre le righe in cui una delle due è ancora vuota.
+          final area = row['Area'] as String? ?? '';
+          final nome = row['Nome'] as String? ?? '';
+          return Area(
+            id: row['id'] as String,
+            nome: nome.isNotEmpty ? nome : area,
+            descrizione: area.isNotEmpty ? area : nome,
+          );
+        })
         .toList()
       ..sort((a, b) => a.id.compareTo(b.id));
   }
 
   @override
   Future<WriteResult> save(Area area) {
-    // La colonna si chiama "Area" (maiuscola) esattamente come il campo
-    // Firestore: la mappa è esplicita per non dimenticarlo.
+    // Entrambe le colonne sono scritte: `Area` (descrizione) è NOT NULL nello
+    // schema, e l'editor permite di modificarle entrambe.
     return _store.write(
       Mutation.upsert(_store.table, _store.pk, {
         'id': area.id,
-        'Area': area.nome,
+        ...area.toJson(),
       }),
     );
   }

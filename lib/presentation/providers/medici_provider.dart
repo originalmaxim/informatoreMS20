@@ -145,7 +145,7 @@ final distrettoPerMedicoProvider = Provider<Map<String, Distretto>>((ref) {
         f.idMedico: distrettoByCodice[f.distrettoId] ?? const Distretto(
           codice: 0,
           nrDistretto: 0,
-          descrizione: 'Sconosciuto',
+          nome: 'Sconosciuto',
           codiceAsl: 0,
         ),
   };

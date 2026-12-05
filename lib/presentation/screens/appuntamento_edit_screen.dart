@@ -335,7 +335,7 @@ class _AppuntamentoEditScreenState
           if (distretto != null)
             _rigaDettaglio(
               Icons.location_city_rounded,
-              'Distretto ${distretto.nrDistretto} - ${distretto.descrizione}',
+              'Distretto ${distretto.nrDistretto} - ${distretto.nome}',
             ),
           if (zona != null)
             _rigaDettaglio(null, zona.nome, pallino: zona.colore),

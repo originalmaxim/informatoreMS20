@@ -7,25 +7,22 @@ import 'package:informatoreMS20/presentation/providers/asl_provider.dart';
 import 'package:informatoreMS20/presentation/providers/distretto_provider.dart';
 import 'package:informatoreMS20/presentation/screens/distretti_screen.dart';
 
-/// Regressione: la descrizione di un distretto è lunga, e in un campo a una
-/// riga sola non si legge (e nella lista resta comunque troncata).
-///
-/// Nel dialog di modifica il campo deve essere multi-riga: va a capo e cresce
-/// con il testo, così la descrizione si legge per intero.
+/// Regressione: la scheda di gestione dei distretti ha DUE colonne scrivibili
+/// — `nome` (breve, una riga) e `descrizione` (estesa, multi-riga) — entrambe
+/// precompilate in modifica.
 ///
 /// Il test copre anche il traboccamento: se la Column del dialog eccedesse
 /// l'altezza disponibile, il `RenderFlex overflow` farebbe fallire il test da
 /// solo, senza bisogno di un assert esplicito.
 void main() {
-  const descrizioneLunga =
-      'Distretto con una descrizione molto lunga, che occupa più righe e deve '
-      'restare leggibile per intero nel dialog di modifica senza essere '
-      'tagliata o costretta su una riga sola.';
+  const descrizione = 'Zona Chiaia, Posillipo e San Ferdinando, con una '
+      'descrizione lunga che deve restare leggibile per intero nel dialog.';
 
   const distretto = Distretto(
     codice: 7,
     nrDistretto: 3,
-    descrizione: descrizioneLunga,
+    nome: 'Zona Chiaia',
+    descrizione: descrizione,
     codiceAsl: 1,
   );
 
@@ -53,7 +50,7 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  testWidgets('in modifica la descrizione è multi-riga e si legge per intero',
+  testWidgets('in modifica ci sono sia Nome sia Descrizione, precompilati',
       (tester) async {
     await apriModifica(tester);
 
@@ -61,6 +58,11 @@ void main() {
 
     // Il codice è di sola lettura: si vede, non si tocca.
     expect(find.text('7'), findsOneWidget);
+
+    final campoNome = tester.widget<TextField>(
+      find.ancestor(of: find.text('Nome'), matching: find.byType(TextField)).first,
+    );
+    expect(campoNome.maxLines, 1, reason: 'il nome sta su una riga sola');
 
     final campoDescrizione = tester.widget<TextField>(
       find
@@ -70,14 +72,14 @@ void main() {
           )
           .first,
     );
-
-    expect(campoDescrizione.minLines, 4,
-        reason: 'il campo descrizione deve partire già alto');
+    expect(campoDescrizione.minLines, 3,
+        reason: 'la descrizione parte già alta');
     expect(campoDescrizione.maxLines, isNull,
-        reason: 'il campo descrizione deve crescere con il testo');
-    expect(campoDescrizione.keyboardType, TextInputType.multiline);
+        reason: 'la descrizione cresce con il testo');
 
-    // La descrizione è nel campo per intero, non troncata.
-    expect(find.text(descrizioneLunga), findsOneWidget);
+    expect(find.text('Zona Chiaia'), findsOneWidget,
+        reason: 'il campo nome è precompilato');
+    expect(find.text(descrizione), findsOneWidget,
+        reason: 'il campo descrizione è precompilato per intero');
   });
 }

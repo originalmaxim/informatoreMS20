@@ -33,6 +33,7 @@ class SupabaseDistrettoRepository implements DistrettoRepository {
     return _store.write(
       Mutation.update(_store.table, _store.pk, distretto.codice.toString(), {
         'nrDistretto': distretto.nrDistretto,
+        'nome': distretto.nome,
         'descrizione': distretto.descrizione,
         'codiceAsl': distretto.codiceAsl,
       }),

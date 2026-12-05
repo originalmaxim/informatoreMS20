@@ -14,9 +14,12 @@ class DistrettiScreen extends ConsumerStatefulWidget {
 
 class _DistrettiScreenState extends ConsumerState<DistrettiScreen> {
   final _formKey = GlobalKey<FormState>();
+  late final TextEditingController _nomeCtrl;
   late final TextEditingController _descrizioneCtrl;
   late final TextEditingController _nrDistrettoCtrl;
+  late final TextEditingController _searchCtrl;
   int? _selectedCodiceAsl;
+  String _searchQuery = '';
 
   /// Distretto in modifica: `null` quando il dialog sta creando un nuovo
   /// record. Serve solo a distinguere i due casi, il codice non cambia mai.
@@ -25,14 +28,18 @@ class _DistrettiScreenState extends ConsumerState<DistrettiScreen> {
   @override
   void initState() {
     super.initState();
+    _nomeCtrl = TextEditingController();
     _descrizioneCtrl = TextEditingController();
     _nrDistrettoCtrl = TextEditingController();
+    _searchCtrl = TextEditingController();
   }
 
   @override
   void dispose() {
+    _nomeCtrl.dispose();
     _descrizioneCtrl.dispose();
     _nrDistrettoCtrl.dispose();
+    _searchCtrl.dispose();
     super.dispose();
   }
 
@@ -81,7 +88,8 @@ class _DistrettiScreenState extends ConsumerState<DistrettiScreen> {
     final distretto = Distretto(
       codice: codice,
       nrDistretto: nrDistretto,
-      descrizione: _descrizioneCtrl.text,
+      nome: _nomeCtrl.text.trim(),
+      descrizione: _descrizioneCtrl.text.trim(),
       codiceAsl: _selectedCodiceAsl!,
     );
 
@@ -119,7 +127,7 @@ class _DistrettiScreenState extends ConsumerState<DistrettiScreen> {
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('Confermi l\'eliminazione?'),
-        content: Text('Il distretto "${distretto.descrizione}" verrà rimosso.'),
+        content: Text('Il distretto "${distretto.etichetta}" verrà rimosso.'),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
@@ -157,6 +165,7 @@ class _DistrettiScreenState extends ConsumerState<DistrettiScreen> {
   /// Chiamata anche dopo un await: `mounted` evita il setState su uno State
   /// già smontato.
   void _azzeraForm() {
+    _nomeCtrl.clear();
     _descrizioneCtrl.clear();
     _nrDistrettoCtrl.clear();
     if (!mounted) return;
@@ -172,6 +181,7 @@ class _DistrettiScreenState extends ConsumerState<DistrettiScreen> {
     _inModifica = distretto;
     if (distretto != null) {
       _nrDistrettoCtrl.text = distretto.nrDistretto.toString();
+      _nomeCtrl.text = distretto.nome;
       _descrizioneCtrl.text = distretto.descrizione;
       _selectedCodiceAsl = distretto.codiceAsl;
     } else {
@@ -184,15 +194,13 @@ class _DistrettiScreenState extends ConsumerState<DistrettiScreen> {
         final inModifica = distretto != null;
         return AlertDialog(
           title: Text(inModifica ? 'Modifica Distretto' : 'Aggiungi Distretto'),
-          // `maxWidth` per allargare il dialog dove c'è spazio (desktop/web):
-          // la descrizione è lunga e in un campo stretto non si legge.
+          // `maxWidth` per allargare il dialog dove c'è spazio (desktop/web).
           constraints: const BoxConstraints(maxWidth: 460),
           content: SizedBox(
             // `double.maxFinite` = tutta la larghezza concessa dal dialog:
             // senza, la Column si dimensiona sul contenuto più stretto.
             width: double.maxFinite,
-            // La descrizione può crescere in altezza: lo scroll evita
-            // l'overflow quando il campo si allunga o si apre la tastiera.
+            // Lo scroll evita l'overflow quando si apre la tastiera.
             child: SingleChildScrollView(
               child: Consumer(
                 builder: (context, ref, _) {
@@ -231,22 +239,32 @@ class _DistrettiScreenState extends ConsumerState<DistrettiScreen> {
                         ),
                         const SizedBox(height: 16),
                         TextFormField(
+                          controller: _nomeCtrl,
+                          // Nome breve: una riga sola. È quello che si legge
+                          // nelle liste e nei filtri, dove lo spazio è poco.
+                          decoration: const InputDecoration(
+                            labelText: 'Nome',
+                            helperText: 'Nome breve mostrato in liste e filtri',
+                            border: OutlineInputBorder(),
+                          ),
+                          validator: (v) =>
+                              v?.trim().isEmpty ?? true ? 'Campo obbligatorio' : null,
+                        ),
+                        const SizedBox(height: 16),
+                        TextFormField(
                           controller: _descrizioneCtrl,
-                          // Descrizione lunga: campo multi-riga che va a capo e
-                          // cresce con il testo (`maxLines: null`), partendo già
-                          // alto abbastanza da leggerne un pezzo senza scrollare.
-                          minLines: 4,
+                          // Descrizione estesa: multi-riga, cresce col testo.
+                          minLines: 3,
                           maxLines: null,
                           keyboardType: TextInputType.multiline,
                           textInputAction: TextInputAction.newline,
                           decoration: const InputDecoration(
                             labelText: 'Descrizione',
-                            // L'etichetta resta in alto, non al centro del box.
                             alignLabelWithHint: true,
                             border: OutlineInputBorder(),
                           ),
                           validator: (v) =>
-                              v?.isEmpty ?? true ? 'Campo obbligatorio' : null,
+                              v?.trim().isEmpty ?? true ? 'Campo obbligatorio' : null,
                         ),
                         const SizedBox(height: 16),
                         aslAsync.when(
@@ -311,6 +329,55 @@ class _DistrettiScreenState extends ConsumerState<DistrettiScreen> {
     );
   }
 
+  /// Filtro libero: confronta il nome (e il numero del distretto, che la
+  /// lista mostra accanto) con la query normalizzata in minuscolo.
+  bool _corrisponde(Distretto d) {
+    if (_searchQuery.isEmpty) return true;
+    final testo = '${d.nrDistretto} ${d.nome} ${d.campoDescrittivo}'
+        .toLowerCase();
+    return testo.contains(_searchQuery);
+  }
+
+  Widget _buildSearchBar() {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+      child: TextField(
+        controller: _searchCtrl,
+        onChanged: (v) => setState(() => _searchQuery = v.trim().toLowerCase()),
+        decoration: InputDecoration(
+          hintText: 'Cerca distretto per nome...',
+          prefixIcon: const Icon(Icons.search_rounded),
+          suffixIcon: _searchQuery.isNotEmpty
+              ? IconButton(
+                  icon: const Icon(Icons.close_rounded),
+                  tooltip: 'Pulisci',
+                  onPressed: () {
+                    _searchCtrl.clear();
+                    setState(() => _searchQuery = '');
+                  },
+                )
+              : null,
+          filled: true,
+          fillColor: Theme.of(context).colorScheme.surfaceContainerHighest,
+          contentPadding: const EdgeInsets.symmetric(vertical: 0),
+          border: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(28),
+            borderSide: BorderSide.none,
+          ),
+          enabledBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(28),
+            borderSide: BorderSide.none,
+          ),
+          focusedBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(28),
+            borderSide:
+                BorderSide(color: Theme.of(context).colorScheme.primary, width: 1.5),
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final distrettiAsync = ref.watch(distrettoProvider);
@@ -334,40 +401,52 @@ class _DistrettiScreenState extends ConsumerState<DistrettiScreen> {
             return const Center(child: Text('Nessun distretto presente'));
           }
 
-          return ListView.separated(
-            itemCount: distrettiList.length,
-            separatorBuilder: (_, __) => const Divider(height: 1),
-            itemBuilder: (context, index) {
-              final distretto = distrettiList[index];
+          final filtrati = distrettiList.where(_corrisponde).toList();
 
-              String? aslDescrizione;
-              if (aslAsync.hasValue) {
-                aslDescrizione = aslAsync.valueOrNull
-                    ?.firstWhere((a) => a.codice == distretto.codiceAsl)
-                    .descrizione;
-              }
+          return Column(
+            children: [
+              _buildSearchBar(),
+              Expanded(
+                child: filtrati.isEmpty
+                    ? const Center(child: Text('Nessun distretto trovato'))
+                    : ListView.separated(
+                        itemCount: filtrati.length,
+                        separatorBuilder: (_, __) => const Divider(height: 1),
+                        itemBuilder: (context, index) {
+                          final distretto = filtrati[index];
 
-              return ListTile(
-                title: Text(distretto.campoDescrittivo),
-                subtitle: Text('ASL: ${aslDescrizione ?? "Codice ${distretto.codiceAsl}"}'),
-                trailing: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    IconButton(
-                      icon: const Icon(Icons.edit, color: Colors.blue),
-                      tooltip: 'Modifica',
-                      onPressed: () =>
-                          _mostraDialogDistretto(distretto: distretto),
-                    ),
-                    IconButton(
-                      icon: const Icon(Icons.delete, color: Colors.red),
-                      tooltip: 'Elimina',
-                      onPressed: () => _eliminaDistretto(distretto),
-                    ),
-                  ],
-                ),
-              );
-            },
+                          String? aslDescrizione;
+                          if (aslAsync.hasValue) {
+                            aslDescrizione = aslAsync.valueOrNull
+                                ?.firstWhere((a) => a.codice == distretto.codiceAsl)
+                                .descrizione;
+                          }
+
+                          return ListTile(
+                            title: Text(distretto.campoDescrittivo),
+                            subtitle: Text(
+                                'ASL: ${aslDescrizione ?? "Codice ${distretto.codiceAsl}"}'),
+                            trailing: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                IconButton(
+                                  icon: const Icon(Icons.edit, color: Colors.blue),
+                                  tooltip: 'Modifica',
+                                  onPressed: () =>
+                                      _mostraDialogDistretto(distretto: distretto),
+                                ),
+                                IconButton(
+                                  icon: const Icon(Icons.delete, color: Colors.red),
+                                  tooltip: 'Elimina',
+                                  onPressed: () => _eliminaDistretto(distretto),
+                                ),
+                              ],
+                            ),
+                          );
+                        },
+                      ),
+              ),
+            ],
           );
         },
         loading: () => const Center(child: CircularProgressIndicator()),

@@ -14,16 +14,23 @@ class AreeScreen extends ConsumerStatefulWidget {
 class _AreeScreenState extends ConsumerState<AreeScreen> {
   final _formKey = GlobalKey<FormState>();
   late final TextEditingController _nomeCtrl;
+  late final TextEditingController _descrizioneCtrl;
+  late final TextEditingController _searchCtrl;
+  String _searchQuery = '';
 
   @override
   void initState() {
     super.initState();
     _nomeCtrl = TextEditingController();
+    _descrizioneCtrl = TextEditingController();
+    _searchCtrl = TextEditingController();
   }
 
   @override
   void dispose() {
     _nomeCtrl.dispose();
+    _descrizioneCtrl.dispose();
+    _searchCtrl.dispose();
     super.dispose();
   }
 
@@ -34,11 +41,13 @@ class _AreeScreenState extends ConsumerState<AreeScreen> {
     final area = Area(
       id: Area.formattaCodice(codice),
       nome: _nomeCtrl.text.trim(),
+      descrizione: _descrizioneCtrl.text.trim(),
     );
 
     try {
       final result = await ref.read(salvaAreaProvider)(area);
       _nomeCtrl.clear();
+      _descrizioneCtrl.clear();
 
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -61,15 +70,35 @@ class _AreeScreenState extends ConsumerState<AreeScreen> {
   }
 
   Future<void> _modificaArea(Area area) async {
-    final ctrl = TextEditingController(text: area.nome);
-    final nuovoNome = await showDialog<String>(
+    final nomeCtrl = TextEditingController(text: area.nome);
+    final descrCtrl = TextEditingController(text: area.descrizione);
+    final risultato = await showDialog<(String, String)>(
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('Modifica Area'),
-        content: TextField(
-          controller: ctrl,
-          decoration: const InputDecoration(labelText: 'Nome area'),
-          autofocus: true,
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(
+              controller: nomeCtrl,
+              decoration: const InputDecoration(
+                labelText: 'Nome area',
+                helperText: 'Nome breve mostrato in liste e filtri',
+              ),
+              autofocus: true,
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: descrCtrl,
+              minLines: 3,
+              maxLines: null,
+              keyboardType: TextInputType.multiline,
+              decoration: const InputDecoration(
+                labelText: 'Descrizione',
+                alignLabelWithHint: true,
+              ),
+            ),
+          ],
         ),
         actions: [
           TextButton(
@@ -77,17 +106,23 @@ class _AreeScreenState extends ConsumerState<AreeScreen> {
             child: const Text('Annulla'),
           ),
           TextButton(
-            onPressed: () => Navigator.pop(context, ctrl.text),
+            onPressed: () =>
+                Navigator.pop(context, (nomeCtrl.text, descrCtrl.text)),
             child: const Text('Salva'),
           ),
         ],
       ),
     );
-    ctrl.dispose();
+    nomeCtrl.dispose();
+    descrCtrl.dispose();
 
-    if (nuovoNome != null && nuovoNome.trim().isNotEmpty && mounted) {
+    if (risultato != null && risultato.$1.trim().isNotEmpty && mounted) {
       try {
-        await ref.read(salvaAreaProvider)(Area(id: area.id, nome: nuovoNome.trim()));
+        await ref.read(salvaAreaProvider)(Area(
+              id: area.id,
+              nome: risultato.$1.trim(),
+              descrizione: risultato.$2.trim(),
+            ));
         if (!mounted) return;
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('Area aggiornata')),
@@ -109,7 +144,7 @@ class _AreeScreenState extends ConsumerState<AreeScreen> {
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('Confermi l\'eliminazione?'),
-        content: Text('L\'area "${area.nome}" (${area.id}) verrà rimossa.'),
+        content: Text('L\'area "${area.etichetta}" (${area.id}) verrà rimossa.'),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
@@ -169,7 +204,22 @@ class _AreeScreenState extends ConsumerState<AreeScreen> {
               const SizedBox(height: 12),
               TextFormField(
                 controller: _nomeCtrl,
-                decoration: const InputDecoration(labelText: 'Nome area'),
+                decoration: const InputDecoration(
+                  labelText: 'Nome area',
+                  helperText: 'Nome breve mostrato in liste e filtri',
+                ),
+                validator: (v) => v?.isEmpty ?? true ? 'Campo obbligatorio' : null,
+              ),
+              const SizedBox(height: 12),
+              TextFormField(
+                controller: _descrizioneCtrl,
+                minLines: 3,
+                maxLines: null,
+                keyboardType: TextInputType.multiline,
+                decoration: const InputDecoration(
+                  labelText: 'Descrizione',
+                  alignLabelWithHint: true,
+                ),
                 validator: (v) => v?.isEmpty ?? true ? 'Campo obbligatorio' : null,
               ),
             ],
@@ -188,6 +238,53 @@ class _AreeScreenState extends ConsumerState<AreeScreen> {
             child: const Text('Salva'),
           ),
         ],
+      ),
+    );
+  }
+
+  /// Filtro libero: confronta il nome (e il codice, che la lista mostra come
+  /// sottotitolo) con la query normalizzata in minuscolo.
+  bool _corrisponde(Area area) {
+    if (_searchQuery.isEmpty) return true;
+    return '${area.nome} ${area.id}'.toLowerCase().contains(_searchQuery);
+  }
+
+  Widget _buildSearchBar() {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+      child: TextField(
+        controller: _searchCtrl,
+        onChanged: (v) => setState(() => _searchQuery = v.trim().toLowerCase()),
+        decoration: InputDecoration(
+          hintText: 'Cerca area per nome...',
+          prefixIcon: const Icon(Icons.search_rounded),
+          suffixIcon: _searchQuery.isNotEmpty
+              ? IconButton(
+                  icon: const Icon(Icons.close_rounded),
+                  tooltip: 'Pulisci',
+                  onPressed: () {
+                    _searchCtrl.clear();
+                    setState(() => _searchQuery = '');
+                  },
+                )
+              : null,
+          filled: true,
+          fillColor: Theme.of(context).colorScheme.surfaceContainerHighest,
+          contentPadding: const EdgeInsets.symmetric(vertical: 0),
+          border: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(28),
+            borderSide: BorderSide.none,
+          ),
+          enabledBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(28),
+            borderSide: BorderSide.none,
+          ),
+          focusedBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(28),
+            borderSide:
+                BorderSide(color: Theme.of(context).colorScheme.primary, width: 1.5),
+          ),
+        ),
       ),
     );
   }
@@ -214,34 +311,48 @@ class _AreeScreenState extends ConsumerState<AreeScreen> {
             return const Center(child: Text('Nessuna area presente'));
           }
 
-          return ListView.separated(
-            itemCount: aree.length,
-            separatorBuilder: (_, __) => const Divider(height: 1),
-            itemBuilder: (context, index) {
-              final area = aree[index];
-              final isProtetta = area.id == Area.idNonGeolocalizzato;
-              return ListTile(
-                title: Text(area.nome),
-                subtitle: Text('Codice: ${area.id}'),
-                trailing: isProtetta
-                    ? const Icon(Icons.lock_outline, color: Colors.grey)
-                    : Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          IconButton(
-                            icon: const Icon(Icons.edit, color: Colors.blue),
-                            onPressed: () => _modificaArea(area),
-                            tooltip: 'Modifica',
-                          ),
-                          IconButton(
-                            icon: const Icon(Icons.delete, color: Colors.red),
-                            onPressed: () => _eliminaArea(area),
-                            tooltip: 'Elimina',
-                          ),
-                        ],
+          final filtrate = aree.where(_corrisponde).toList();
+
+          return Column(
+            children: [
+              _buildSearchBar(),
+              Expanded(
+                child: filtrate.isEmpty
+                    ? const Center(child: Text('Nessuna area trovata'))
+                    : ListView.separated(
+                        itemCount: filtrate.length,
+                        separatorBuilder: (_, __) => const Divider(height: 1),
+                        itemBuilder: (context, index) {
+                          final area = filtrate[index];
+                          final isProtetta = area.id == Area.idNonGeolocalizzato;
+                          return ListTile(
+                            title: Text(area.nome),
+                            subtitle: Text(
+                              'Codice: ${area.id}\n${area.descrizione}',
+                            ),
+                            isThreeLine: area.descrizione.trim().isNotEmpty,
+                            trailing: isProtetta
+                                ? const Icon(Icons.lock_outline, color: Colors.grey)
+                                : Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      IconButton(
+                                        icon: const Icon(Icons.edit, color: Colors.blue),
+                                        onPressed: () => _modificaArea(area),
+                                        tooltip: 'Modifica',
+                                      ),
+                                      IconButton(
+                                        icon: const Icon(Icons.delete, color: Colors.red),
+                                        onPressed: () => _eliminaArea(area),
+                                        tooltip: 'Elimina',
+                                      ),
+                                    ],
+                                  ),
+                          );
+                        },
                       ),
-              );
-            },
+              ),
+            ],
           );
         },
         loading: () => const Center(child: CircularProgressIndicator()),

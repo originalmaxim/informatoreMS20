@@ -344,7 +344,7 @@ class _MediciListScreenState extends ConsumerState<MediciListScreen> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(specializzazione?.nome ?? 'Specializzazione sconosciuta'),
-            Text('Distretto: ${distretto?.descrizione ?? 'Sconosciuto'}'),
+            Text('Distretto: ${distretto?.nome ?? 'Sconosciuto'}'),
             Text('Zona: ${zona?.nome ?? 'Sconosciuta'}'),
             if (fasciaPrincipale?.struttura != null && fasciaPrincipale!.struttura!.isNotEmpty)
               Text('Struttura: ${fasciaPrincipale.struttura}'),

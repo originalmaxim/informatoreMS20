@@ -60,7 +60,7 @@ void main() {
             Distretto(
               codice: 7,
               nrDistretto: 7,
-              descrizione: 'Milano Centro',
+              nome: 'Milano Centro',
               codiceAsl: 1,
             ),
           ],
