@@ -18,6 +18,11 @@ class ZoneScreen extends ConsumerWidget {
         centerTitle: true,
         actions: [
           IconButton(
+            icon: const Icon(Icons.add),
+            tooltip: 'Aggiungi zona',
+            onPressed: () => _aggiungiDZone(context, ref),
+          ),
+          IconButton(
             icon: const Icon(Icons.refresh),
             onPressed: () => ref.refresh(zoneProvider),
           ),
@@ -74,10 +79,6 @@ class ZoneScreen extends ConsumerWidget {
             ],
           ),
         ),
-      ),
-      floatingActionButton: FloatingActionButton(
-        child: const Icon(Icons.add),
-        onPressed: () => _aggiungiDZone(context, ref),
       ),
     );
   }

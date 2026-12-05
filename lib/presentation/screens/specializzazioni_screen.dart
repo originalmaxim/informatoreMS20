@@ -127,6 +127,11 @@ class SpecializzazioniScreen extends ConsumerWidget {
         centerTitle: true,
         actions: [
           IconButton(
+            icon: const Icon(Icons.add),
+            tooltip: 'Aggiungi specializzazione',
+            onPressed: () => _mostraDialogSpecializzazione(context, ref),
+          ),
+          IconButton(
             icon: const Icon(Icons.refresh),
             onPressed: () => ref.refresh(specializzazioneProvider),
           ),
@@ -196,11 +201,6 @@ class SpecializzazioniScreen extends ConsumerWidget {
             ],
           ),
         ),
-      ),
-      floatingActionButton: FloatingActionButton(
-        onPressed: () => _mostraDialogSpecializzazione(context, ref),
-        tooltip: 'Aggiungi specializzazione',
-        child: const Icon(Icons.add),
       ),
     );
   }

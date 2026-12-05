@@ -200,6 +200,13 @@ class _AreeScreenState extends ConsumerState<AreeScreen> {
       appBar: AppBar(
         title: const Text('Gestione Aree'),
         centerTitle: true,
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.add),
+            tooltip: 'Aggiungi area',
+            onPressed: _mostraDialogAggiungi,
+          ),
+        ],
       ),
       body: areeAsync.when(
         data: (aree) {
@@ -239,10 +246,6 @@ class _AreeScreenState extends ConsumerState<AreeScreen> {
         },
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (err, stack) => Center(child: Text('Errore: $err')),
-      ),
-      floatingActionButton: FloatingActionButton(
-        onPressed: _mostraDialogAggiungi,
-        child: const Icon(Icons.add),
       ),
     );
   }

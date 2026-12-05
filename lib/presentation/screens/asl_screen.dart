@@ -214,6 +214,13 @@ class _AslScreenState extends ConsumerState<AslScreen> {
       appBar: AppBar(
         title: const Text('Gestione ASL'),
         centerTitle: true,
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.add),
+            tooltip: 'Aggiungi ASL',
+            onPressed: _mostraDialogAsl,
+          ),
+        ],
       ),
       body: aslAsync.when(
         data: (aslList) {
@@ -250,10 +257,6 @@ class _AslScreenState extends ConsumerState<AslScreen> {
         },
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (err, stack) => Center(child: Text('Errore: $err')),
-      ),
-      floatingActionButton: FloatingActionButton(
-        onPressed: _mostraDialogAsl,
-        child: const Icon(Icons.add),
       ),
     );
   }

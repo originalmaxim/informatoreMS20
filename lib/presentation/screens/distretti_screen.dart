@@ -320,6 +320,13 @@ class _DistrettiScreenState extends ConsumerState<DistrettiScreen> {
       appBar: AppBar(
         title: const Text('Gestione Distretti'),
         centerTitle: true,
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.add),
+            tooltip: 'Aggiungi distretto',
+            onPressed: _mostraDialogDistretto,
+          ),
+        ],
       ),
       body: distrettiAsync.when(
         data: (distrettiList) {
@@ -365,10 +372,6 @@ class _DistrettiScreenState extends ConsumerState<DistrettiScreen> {
         },
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (err, stack) => Center(child: Text('Errore: $err')),
-      ),
-      floatingActionButton: FloatingActionButton(
-        onPressed: _mostraDialogDistretto,
-        child: const Icon(Icons.add),
       ),
     );
   }
