@@ -19,11 +19,21 @@ import 'package:informatoreMS20/presentation/providers/zone_selezionate_provider
 /// campo porta un badge con il numero di selezioni. Lo stato è condiviso: i
 /// provider sono gli stessi usati dalle liste.
 class TripleFilterRow extends ConsumerWidget {
-  const TripleFilterRow({super.key, this.mostraFiltroStati = false});
+  const TripleFilterRow({
+    super.key,
+    this.mostraFiltroStati = false,
+    this.statiDisponibili = StatoCalendario.values,
+  });
 
   /// Il filtro per stato ha senso solo dove si mostrano appuntamenti
   /// (Pianifica, Gestisci), non nella lista medici.
   final bool mostraFiltroStati;
+
+  /// Stati offerti nel dialog del filtro. Pianifica mostra tutti quelli
+  /// dell'enum; Gestisci ne passa una lista senza `proposto`, che lì non è
+  /// un filtro utile (i proposti nascono dallo scheduler e si confermano da
+  /// Pianifica).
+  final List<StatoCalendario> statiDisponibili;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -95,8 +105,13 @@ class TripleFilterRow extends ConsumerWidget {
             title: 'Seleziona stato appuntamento',
             itemsProvider: null,
             // Gli stati sono un enum: nessuna attesa, nessuna lettura.
-            itemsFissi: StatoCalendario.values,
-            initialSelected: Set<Object>.from(statiSelezionati),
+            itemsFissi: statiDisponibili,
+            // Solo gli stati offerti qui: una selezione di `proposto` fatta
+            // in Pianifica non compare come voce fantasma, e un "Applica"
+            // la toglie dal selezionato condiviso.
+            initialSelected: Set<Object>.from(
+              statiSelezionati.where(statiDisponibili.contains),
+            ),
             idOf: (s) => s,
             labelOf: (s) => s.label,
             onApply: (selected) => ref

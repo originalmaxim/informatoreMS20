@@ -25,6 +25,7 @@ class HomeScreen extends ConsumerWidget {
       appBar: AppBar(
         title: const Text('Informatore Medico Scientifico'),
         centerTitle: true,
+        actions: const [SincronizzaButton(), SizedBox(width: 8)],
       ),
       drawer: const AppDrawer(),
       body: const Column(
@@ -34,6 +35,73 @@ class HomeScreen extends ConsumerWidget {
         ],
       ),
       bottomNavigationBar: const BottomNavBar(),
+    );
+  }
+}
+
+/// Pulsante "Sincronizza" nella AppBar della Home.
+///
+/// È la via d'uscita quando le modifiche fatte da un altro dispositivo non
+/// sono arrivate: il realtime di Supabase non recupera gli eventi persi
+/// mentre l'app era in background o offline, quindi serve una rilettura a
+/// richiesta. Mentre legge, l'icona gira e il tap è disabilitato.
+class SincronizzaButton extends ConsumerStatefulWidget {
+  const SincronizzaButton({super.key});
+
+  @override
+  ConsumerState<SincronizzaButton> createState() => _SincronizzaButtonState();
+}
+
+class _SincronizzaButtonState extends ConsumerState<SincronizzaButton> {
+  bool _inCorso = false;
+
+  Future<void> _sincronizza() async {
+    if (_inCorso) return;
+    setState(() => _inCorso = true);
+    try {
+      final esito = await ref.read(sincronizzaOraProvider)();
+      if (!mounted) return;
+      final (messaggio, colore) = switch (esito) {
+        EsitoManuale.completata => ('Sincronizzato', null),
+        EsitoManuale.inAttesa => (
+            'Letture aggiornate, ma restano operazioni in coda: '
+                'verranno inviate al ritorno della rete.',
+            null,
+          ),
+        EsitoManuale.fallitaOffline => (
+            'Nessuna connessione: stai vedendo gli ultimi dati disponibili.',
+            null,
+          ),
+        EsitoManuale.fallita => (
+            'Sincronizzazione non riuscita: controlla la connessione '
+                'o riprova.',
+            Theme.of(context).colorScheme.error,
+          ),
+      };
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(content: Text(messaggio), backgroundColor: colore),
+        );
+    } finally {
+      // Solo dopo lo snackbar: in caso di eccezione inattesa lo stato non
+      // deve restare "in corso" a bloccare il pulsante.
+      if (mounted) setState(() => _inCorso = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return IconButton(
+      tooltip: _inCorso ? 'Sincronizzazione in corso…' : 'Sincronizza',
+      onPressed: _inCorso ? null : _sincronizza,
+      icon: _inCorso
+          ? const SizedBox(
+              width: 20,
+              height: 20,
+              child: CircularProgressIndicator(strokeWidth: 2.4),
+            )
+          : const Icon(Icons.sync_rounded),
     );
   }
 }

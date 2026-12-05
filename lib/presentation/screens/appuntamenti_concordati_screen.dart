@@ -25,6 +25,10 @@ import 'package:uuid/uuid.dart';
 /// stessi filtri di "Pianifica" — Distretti / Zone / Aree / Stato, dagli stessi
 /// provider condivisi — e in più i chip dell'intervallo date, che qui restano
 /// perché Gestisci lavora anche sul passato. La lista è raggruppata per giorno.
+///
+/// Rispetto a Pianifica, gli appuntamenti **proposti** non compaiono e non sono
+/// nel combo del filtro stato: Gestisci lavora sugli appuntamenti della
+/// tabella, le proposte dello scheduler si confermano da Pianifica.
 class AppuntamentiConcordatiScreen extends ConsumerStatefulWidget {
   const AppuntamentiConcordatiScreen({super.key});
 
@@ -35,6 +39,18 @@ class AppuntamentiConcordatiScreen extends ConsumerStatefulWidget {
 
 class _AppuntamentiConcordatiScreenState
     extends ConsumerState<AppuntamentiConcordatiScreen> {
+  /// Stati offerti dal filtro di questa schermata. `proposto` è escluso in
+  /// ogni caso, anche se il provider condiviso con Pianifica lo contiene:
+  /// altrimenti la lista lo mostrerebbe (e "Applica" del dialog lo
+  /// riproporrebbe). La lista base lo filtra a monte, così una selezione
+  /// rimasta da Pianifica non lo fa ricomparire.
+  static const List<StatoCalendario> _statiDisponibili = [
+    StatoCalendario.confermato,
+    StatoCalendario.concordato,
+    StatoCalendario.fatto,
+    StatoCalendario.annullato,
+  ];
+
   final TextEditingController _searchController = TextEditingController();
   String _searchQuery = '';
 
@@ -84,8 +100,13 @@ class _AppuntamentiConcordatiScreenState
           _buildSearchBar(),
           // Stessi filtri di "Pianifica": i provider sono condivisi tra le due
           // schermate, quindi una selezione fatta qui si ritrova là (e
-          // viceversa). Il filtro stato ha senso qui quanto in Pianifica.
-          const TripleFilterRow(mostraFiltroStati: true),
+          // viceversa). Il filtro stato però qui non offre `proposto`:
+          // Gestisci lavora sugli appuntamenti della tabella, e per i proposti
+          // bastano Pianifica (dove si confermano) e il "Nuovo appuntamento".
+          TripleFilterRow(
+            mostraFiltroStati: true,
+            statiDisponibili: _statiDisponibili,
+          ),
           _buildFilterRow(),
           const Divider(height: 1),
           Expanded(child: _buildGroupedList(filtriAttivi: filtriAttivi)),
@@ -271,10 +292,9 @@ class _AppuntamentiConcordatiScreenState
                       }
                     },
                     // L'eliminazione è offerta solo sugli appuntamenti salvati
-                    // in tabella: i proposti sono solo generati in memoria, lo
-                    // swipe qui non avrebbe niente da cancellare. Per loro c'è
-                    // comunque il tap → "Elimina", che li toglie da questa
-                    // lista.
+                    // in tabella. I proposti non arrivano qui (la lista li
+                    // esclude a monte), ma la guardia resta come difesa nel
+                    // caso in cui `esisteSuServer` torni false per altri casi.
                     onDismiss:
                         app.esisteSuServer ? () => _confermaEliminazione(app) : null,
                   );
@@ -356,6 +376,13 @@ class _AppuntamentiConcordatiScreenState
     required Map<String, Distretto> distrettoPerMedico,
   }) {
     Iterable<CalendarioAppuntamento> result = tutti;
+
+    // I proposti non entrano in Gestisci: qui si gestiscono gli appuntamenti
+    // della tabella (stato diverso da `proposto`), mentre le proposte dello
+    // scheduler nascono in Pianifica e da "Nuovo appuntamento". Il filtro va
+    // messo a monte, così una selezione di `proposto` rimasta dal provider
+    // condiviso non li fa ricomparire.
+    result = result.where((a) => a.stato != StatoCalendario.proposto);
 
     // Filtro stato: gli stessi provider di Pianifica. Set vuoto = nessun filtro
     // esplicito: qui però la lista base è già completa (in Pianifica il default

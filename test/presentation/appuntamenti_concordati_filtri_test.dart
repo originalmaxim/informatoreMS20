@@ -53,10 +53,20 @@ void main() {
     fasciaOrariaId: 'f1',
   );
 
+  // Proposta dello scheduler sullo stesso giorno: Gestisci deve ignorarla,
+  // sia in lista sia nel combo del filtro stato.
+  final proposto = CalendarioAppuntamento(
+    id: 'p1',
+    medicoId: 'm1',
+    data: DateTime(oggi.year, oggi.month, oggi.day, 16, 0),
+    stato: StatoCalendario.proposto,
+    fasciaOrariaId: 'f1',
+  );
+
   Widget build({List<Override> extra = const []}) {
     return ProviderScope(
       overrides: [
-        calendarioProvider.overrideWith((ref) async => [app]),
+        calendarioProvider.overrideWith((ref) async => [app, proposto]),
         mediciProvider.overrideWith((ref) async => [medico]),
         specializzazioneProvider.overrideWith(
           (ref) async => const [
@@ -162,6 +172,77 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Dott. Luca Verdi'), findsNothing);
     expect(find.text('Nessun appuntamento trovato'), findsOneWidget);
+  });
+
+  testWidgets('i proposti non compaiono in Gestisci', (tester) async {
+    tester.view.physicalSize = const Size(420, 1000);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    await tester.pumpWidget(build());
+    await tester.pumpAndSettle();
+
+    // Il concordato c'è, il proposto dello stesso giorno no.
+    expect(find.text('09:30'), findsOneWidget);
+    expect(find.text('16:00'), findsNothing);
+    expect(find.text('Proposto'), findsNothing);
+  });
+
+  testWidgets('il combo del filtro stato non offre "Proposto"', (tester) async {
+    tester.view.physicalSize = const Size(420, 1000);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    await tester.pumpWidget(build());
+    await tester.pumpAndSettle();
+
+    // Apre il dialog del filtro stato (primo campo con etichetta "Stato").
+    await tester.tap(find.text('Stato'));
+    await tester.pumpAndSettle();
+
+    // Solo le voci del dialog: dietro c'è la card col chip "Concordato".
+    Finder nelDialog(String testo) => find.descendant(
+          of: find.byType(AlertDialog),
+          matching: find.text(testo),
+        );
+    expect(nelDialog('Confermato'), findsOneWidget);
+    expect(nelDialog('Concordato'), findsOneWidget);
+    expect(nelDialog('Fatto'), findsOneWidget);
+    expect(nelDialog('Annullato'), findsOneWidget);
+    expect(nelDialog('Proposto'), findsNothing);
+
+    // "Applica" senza selezioni lascia la lista com'era (più il proposto,
+    // che resta escluso a monte).
+    await tester.tap(nelDialog('Applica'));
+    await tester.pumpAndSettle();
+    expect(find.text('09:30'), findsOneWidget);
+    expect(find.text('16:00'), findsNothing);
+  });
+
+  testWidgets('un "proposto" selezionato in Pianifica non lo fa ricomparire',
+      (tester) async {
+    tester.view.physicalSize = const Size(420, 1000);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    await tester.pumpWidget(
+      build(
+        extra: [
+          // Selezione rimasta dal provider condiviso con Pianifica.
+          statiSelezionatiProvider.overrideWith(
+            (ref) => StatiSelezionatiNotifier()
+              ..replaceAll({StatoCalendario.proposto}),
+          ),
+        ],
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // Anche filtrando su `proposto` la lista resta vuota: in Gestisci i
+    // proposti non esistono. Lo stato vuoto offre il reset.
+    expect(find.text('16:00'), findsNothing);
+    expect(find.text('Nessun appuntamento trovato'), findsOneWidget);
+    expect(find.text('Reset filtri'), findsOneWidget);
   });
 
   testWidgets('il filtro distretto usa la fascia principale del medico',
