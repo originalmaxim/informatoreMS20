@@ -24,6 +24,7 @@ const List<TableSpec> tableSpecs = [
   TableSpec('medici', 'id'),
   TableSpec('fasceOrarie', 'id'),
   TableSpec('calendario_appuntamenti', 'id'),
+  TableSpec('periodi_non_lavorativi', 'id'),
 ];
 
 /// Possiede tutto il layer dati: uno store per tabella, il servizio di flush

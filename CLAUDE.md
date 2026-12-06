@@ -177,12 +177,59 @@ App Flutter per calendario medico con Riverpod state management. Struttura a lay
 - I repository sono costruiti su un `TableStore` preso da `tableStoreProvider('nomeTabella')`.
 - I `FutureProvider` osservano `datiVersionProvider`: viene incrementato dal sync dopo un flush
   riuscito (rete di sicurezza, evita di dimenticare l'invalidazione di una dipendenza).
+- **Lingua e settimana**: `MaterialApp` è in italiano (`flutter_localizations`, `Locale('it','IT')`):
+  date picker, time picker, "Annulla" e mesi/giorni del `TableCalendar` sono in italiano. La settimana
+  del calendario va **da lunedì a domenica** (`startingDayOfWeek: StartingDayOfWeek.monday` nel
+  `TableCalendar`: il default della libreria è domenica). La riga dei nomi è scritta in app
+  (`dowTextFormatter`, lettere `L M M G V S D`) e il titolo del mese (`titleTextFormatter`,
+  "dicembre 2026") sono scritti in app, **non** via `intl`: `TableCalendar` chiama `DateFormat` con
+  la propria locale e senza dati caricati lancia `LocaleDataException`; passare solo
+  `locale: 'it_IT'` non traduce nulla e in test fa saltare il calendario.
+  `ripartizioneSettimanaleProvider` (il "5+5+5+4+1" sotto
+  il Calendario) conta negli stessi blocchi: la prima settimana parte dal lunedì precedente al primo
+  del mese, e i giorni in coda cadono nel mese dopo. Non tornare a "blocchi di 7 giorni dal giorno 1":
+  non coincidevano con le righe disegnate sotto il riepilogo.
+- I provider `distrettoProvider`, `zoneProvider` e `areaProvider` **riordinano in ordine alfabetico**
+  (`etichetta`/`nome`, maiuscole ignorate) dopo la lettura. I repository ordinano per chiave —
+  distretti per `codice`, aree per `id` `A001`… — che è l'ordine di inserimento, non quello che uno
+  cerca. L'ordinamento sta nei provider e non nei repository, così vale allo stesso modo per
+  l'anagrafica medico, le schermate da menu e i filtri di Pianifica, e `distrettiByAslProvider`
+  (unico chiamante che ha bisogno del codice) resta libero di decidere.
+- **Filtri di Pianifica e generazione**: in Pianifica i filtri Distretto/Zone/Aree vivono nei provider
+  **propri** (`distrettiPianificaProvider`, `zonePianificaProvider`, `areePianificaProvider` in
+  `filtri_pianifica_provider.dart`) e `calendarioProvider` li usa per limitare i medici passati allo
+  scheduler (`passaFiltriMedico`, riferimento = fascia principale nr=0). Cambiare filtro **rigenera**:
+  i posti di `maxMediciPerGiorno` si distribuiscono solo tra i medici che passano. Gestisci e Medici
+  usano i provider condivisi (`distrettiSelezionatiProvider`, ecc.): **non unificarli di nuovo**,
+  altrimenti una scelta fatta in Pianifica svuoterebbe Gestisci. In Pianifica la vista NON riapplica
+  Distretto/Zona/Area (lo ha già fatto lo scheduler): i concordati di medici esclusi sono righe in
+  tabella e vanno sempre mostrati. Il filtro Stato resta di vista. `TripleFilterRow(provider:)`
+  sceglie il gruppo; il default sono i provider condivisi.
 - `calendarioProvider` è un FutureProvider che richiede `ref.watch(refreshTriggerProvider)` per
   forzare il refresh dopo operazioni di salvataggio.- `salva*Provider` restituiscono `WriteResult`: `synced == false` significa "in coda", non errore.
   La UI mostra "in attesa di connessione" in quel caso; `RejectedWriteException` = rifiuto del
   server da mostrare in rosso.
 - Le schermate che scrivono DEVONO gestire `DataException` (nessun "Salvataggio completato"
   silenzioso).
+
+## Periodi non lavorativi
+
+Intervalli in cui **non si lavora per nessuno** (ferie, festivi, chiusure), salvati nella tabella
+`periodi_non_lavorativi` (`id`, `dataInizio`, `dataFine`, `descrizione`; date `text` in formato
+`YYYY-MM-DD`, estremi **inclusi**). Si gestiscono da *Home → Periodi non lavorativi*.
+
+- Lo scheduler li salta: `CalendarScheduler.genera(giorniNonLavorativi:)` non propone nulla in quei
+  giorni e **non applica la periodicità**, cioè riprova il giorno dopo — applicarla sbalzerebbe di un
+  mese un medico la cui visita cade in un giorno di chiusura (stessa regola di
+  `_trovaProssimoGiornoValido`).
+- Il Calendario Mese li evidenzia in rosso (`giorniNonLavorativiProvider`) e la finestra di dettaglio
+  avverte, **senza bloccare**, se la data scelta cade in un periodo di stop: una visita
+  straordinaria in quel giorno deve comunque poter essere salvata.
+- Gli appuntamenti **già in tabella** nei giorni di stop restano dove sono: i periodi agiscono
+  solo sulla generazione delle proposte, non cancellano nulla.
+- Su un database già creato la tabella va aggiunta con `scripts/supabase/add_periodi_non_lavorativi.sql`
+  (o con `create_tables.py`, che fa lo stesso) — e va aggiunta anche alla publication
+  `supabase_realtime`, altrimenti il realtime non riceve gli eventi.
 
 ## Development Commands
 
@@ -203,7 +250,14 @@ flutter test --name "test_name"
 flutter build web
 ```
 
-Test: `test/data/paged_fetch_test.dart`, `test/data/apply_mutations_test.dart`,
+Test: `test/presentation/filtri_pianifica_generazione_test.dart` (regressione: i filtri di Pianifica
+limitano i medici passati allo scheduler; i concordati restano),
+`test/presentation/filtri_pianifica_gruppo_test.dart` (regressione: i filtri di Pianifica non toccano
+Gestisci), `test/presentation/ordinamento_alfabetico_test.dart` (regressione: distretti, zone e aree in
+ordine alfabetico, e il prossimo codice area resta il massimo numerico),
+`test/domain/scheduler_periodi_non_lavorativi_test.dart` (regressione: nei giorni di stop lo
+scheduler non propone nulla e non sposta la periodicità), `test/presentation/periodi_non_lavorativi_test.dart`
+(regressione: elenco e editor dei periodi), `test/data/paged_fetch_test.dart`, `test/data/apply_mutations_test.dart`,
 `test/data/sqlite_store_test.dart`, `test/data/mutation_sync_test.dart`,
 `test/domain/scheduler_fascia_test.dart` (regressione: fascia scelta per lo slot),
 `test/presentation/triple_filter_row_test.dart` (regressione: il dialog dei filtri

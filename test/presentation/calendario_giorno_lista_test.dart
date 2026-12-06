@@ -12,6 +12,7 @@ import 'package:informatoreMS20/presentation/providers/medici_provider.dart';
 import 'package:informatoreMS20/presentation/providers/specializzazione_provider.dart';
 import 'package:informatoreMS20/presentation/screens/calendario_mese_screen.dart';
 import 'package:informatoreMS20/presentation/widgets/appuntamento_riga.dart';
+import 'package:table_calendar/table_calendar.dart';
 
 /// Regressione del Calendario:
 /// - toccare un giorno NON apre più il dialog: seleziona soltanto il giorno;
@@ -90,6 +91,35 @@ void main() {
     final mm = oggi.month.toString().padLeft(2, '0');
     return '$gg/$mm/${oggi.year}';
   }
+
+  testWidgets('i giorni della settimana sono in italiano e partono dal '
+      'lunedì', (tester) async {
+    await pompa(tester);
+
+    // Le iniziali, in ordine di riga: lunedì → domenica.
+    final calendario = find.byWidgetPredicate((w) => w is TableCalendar);
+    expect(calendario, findsOneWidget);
+
+    final testo = tester.widget(calendario) as TableCalendar;
+    expect(testo.startingDayOfWeek, StartingDayOfWeek.monday);
+
+    // La riga delle iniziali: sette lettere, con "L" come prima colonna.
+    for (final iniziale in ['L', 'M', 'M', 'G', 'V', 'S', 'D']) {
+      expect(find.text(iniziale), findsWidgets);
+    }
+    // Nessun nome inglese nella riga (sarebbe stato "Sun", "Mon", ...).
+    expect(find.text('Sun'), findsNothing);
+    expect(find.text('Mon'), findsNothing);
+
+    // Titolo del mese in italiano, non "December 2026".
+    const mesi = [
+      'gennaio', 'febbraio', 'marzo', 'aprile', 'maggio', 'giugno',
+      'luglio', 'agosto', 'settembre', 'ottobre', 'novembre', 'dicembre',
+    ];
+    final titolo = '${mesi[oggi.month - 1]} ${oggi.year}';
+    expect(find.text(titolo), findsOneWidget,
+        reason: 'titolo del mese: atteso "$titolo"');
+  });
 
   testWidgets('la lista del giorno usa la riga compatta', (tester) async {
     await pompa(tester);

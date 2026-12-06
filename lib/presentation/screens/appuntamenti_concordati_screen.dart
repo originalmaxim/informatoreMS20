@@ -13,11 +13,11 @@ import 'package:informatoreMS20/presentation/providers/area_provider.dart';
 import 'package:informatoreMS20/presentation/providers/distretti_selezionati_provider.dart';
 import 'package:informatoreMS20/presentation/providers/stati_selezionati_provider.dart';
 import 'package:informatoreMS20/presentation/providers/zone_selezionate_provider.dart';
+import 'package:informatoreMS20/presentation/widgets/appuntamento_dettaglio_dialog.dart';
 import 'package:informatoreMS20/presentation/widgets/appuntamento_riga.dart';
 import 'package:informatoreMS20/presentation/widgets/date_field.dart';
 import 'package:informatoreMS20/presentation/widgets/nuovo_appuntamento_dialog.dart';
 import 'package:informatoreMS20/presentation/widgets/triple_filter_row.dart';
-import 'appuntamento_edit_screen.dart';
 
 /// Schermata per gestire gli appuntamenti concordati.
 ///
@@ -278,19 +278,7 @@ class _AppuntamentiConcordatiScreenState
                     distretto: fascia != null
                         ? distrettoByCodice[fascia.distrettoId]
                         : null,
-                    onTap: () {
-                      if (medico != null) {
-                        Navigator.of(context).push(
-                          MaterialPageRoute(
-                            builder: (_) => AppuntamentoEditScreen(
-                              medico: medico,
-                              appuntamento: app,
-                              salvaComeConcordato: true,
-                            ),
-                          ),
-                        );
-                      }
-                    },
+                    onTap: () => _apriDettaglio(app),
                     // L'eliminazione è offerta solo sugli appuntamenti salvati
                     // in tabella. I proposti non arrivano qui (la lista li
                     // esclude a monte), ma la guardia resta come difesa nel
@@ -535,6 +523,33 @@ class _AppuntamentiConcordatiScreenState
       );
       return false;
     }
+  }
+
+  /// Apre la finestra di dettaglio condivisa (vedi
+  /// `widgets/appuntamento_dettaglio_dialog.dart`), la stessa che si apre da
+  /// Pianifica e dal "Nuovo appuntamento".
+  ///
+  /// Lo stato non cambia con "Conferma" (`statoSuConferma: null`): qui
+  /// l'appuntamento è già in tabella, e il tasto serve a salvare le modifiche.
+  /// Restano attive "Annulla appuntamento" ed "Effettuato", che in Pianifica
+  /// hanno gli stessi comportamenti (archivia/sposta, prefissa la visita).
+  Future<void> _apriDettaglio(CalendarioAppuntamento app) async {
+    final medico = ref
+        .read(mediciProvider)
+        .valueOrNull
+        ?.where((m) => m.id == app.medicoId)
+        .firstOrNull;
+    // Senza l'anagrafica il medico si può comunque cambiare data, ora e
+    // annotazioni; la finestra mostrerebbe solo "Medico sconosciuto".
+    final salvato = await mostraAppuntamentoDettaglio(
+      context,
+      ref,
+      app: app,
+      medico: medico,
+      statoSuConferma: null,
+      messaggioConferma: 'Appuntamento aggiornato',
+    );
+    if (salvato) ref.invalidate(calendarioProvider);
   }
 
   // ── Dialog intervallo date personalizzato ──────────────────────────────

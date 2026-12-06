@@ -8,6 +8,7 @@ import 'package:informatoreMS20/data/remote/data_errors.dart';
 import 'package:informatoreMS20/presentation/providers/calendario_provider.dart';
 import 'package:informatoreMS20/presentation/providers/distretto_provider.dart';
 import 'package:informatoreMS20/presentation/providers/medici_provider.dart';
+import 'package:informatoreMS20/presentation/providers/periodi_non_lavorativi_provider.dart';
 import 'package:informatoreMS20/presentation/providers/specializzazione_provider.dart';
 import 'package:informatoreMS20/presentation/providers/zone_provider.dart';
 
@@ -53,6 +54,15 @@ Future<bool> mostraAppuntamentoDettaglio(
   final messenger = ScaffoldMessenger.of(context);
   final coloreErrore = Theme.of(context).colorScheme.error;
 
+  // Id della riga nuova, generato UNA volta sola per questa finestra.
+  //
+  // Prima ogni `_compila` ne generava uno nuovo: due "Conferma" ravvicinati
+  // (doppio tap) producevano due uuid diversi e quindi due righe identiche in
+  // tabella — il doppio appuntamento che si vedeva nel calendario. Lo stesso
+  // id rende il secondo salvataggio un upsert della stessa riga. Resta pigro:
+  // una finestra annullata non consuma nessun uuid.
+  String? idNuovo;
+
   Future<bool> salva(
     CalendarioAppuntamento appuntamento,
     String messaggio,
@@ -77,6 +87,18 @@ Future<bool> mostraAppuntamentoDettaglio(
     }
   }
 
+  CalendarioAppuntamento compila(
+    CalendarioAppuntamento base,
+    _EsitoDettaglio esito, {
+    StatoCalendario? stato,
+  }) =>
+      _compila(
+        base,
+        esito,
+        stato: stato,
+        idNuovo: base.id.isEmpty ? (idNuovo ??= const Uuid().v4()) : null,
+      );
+
   final esito = await _apriFinestra(
     context,
     ref,
@@ -99,19 +121,19 @@ Future<bool> mostraAppuntamentoDettaglio(
       return false;
     case _AzioneDettaglio.conferma:
       return salva(
-        _compila(app, esito, stato: statoSuConferma),
+        compila(app, esito, stato: statoSuConferma),
         messaggioConferma,
       );
 
     case _AzioneDettaglio.annulla:
       return salva(
-        _compila(app, esito, stato: StatoCalendario.annullato),
+        compila(app, esito, stato: StatoCalendario.annullato),
         'Appuntamento annullato',
       );
 
     case _AzioneDettaglio.effettuato:
       return salva(
-        _compila(app, esito, stato: StatoCalendario.fatto),
+        compila(app, esito, stato: StatoCalendario.fatto),
         'Appuntamento segnato come effettuato',
       );
 
@@ -158,7 +180,7 @@ Future<bool> mostraAppuntamentoDettaglio(
         return false;
       }
 
-      final nuovoAppuntamento = _compila(
+      final nuovoAppuntamento = compila(
         bozza,
         esitoNuovo,
         stato: StatoCalendario.concordato,
@@ -173,7 +195,7 @@ Future<bool> mostraAppuntamentoDettaglio(
       // fatto se era una visita conclusa con una nuova prefissata. Se la
       // scheda nuova non viene confermata, qui non si arriva.
       await salva(
-        _compila(
+        compila(
           app,
           esito,
           stato: prefissa ? StatoCalendario.fatto : StatoCalendario.annullato,
@@ -189,15 +211,19 @@ Future<bool> mostraAppuntamentoDettaglio(
 /// Costruisce l'appuntamento con i valori della finestra.
 ///
 /// [esito].data è non-null: la finestra non lascia confermare senza data.
+/// [idNuovo] è l'id della riga nuova (vedi `idNuovo` in
+/// `mostraAppuntamentoDettaglio`): se c'è si usa quello invece di generarne uno
+/// nuovo, così due conferme ravvicinate restano la stessa riga.
 CalendarioAppuntamento _compila(
   CalendarioAppuntamento base,
   _EsitoDettaglio esito, {
   StatoCalendario? stato,
+  String? idNuovo,
 }) {
   final data = esito.data!;
   final nota = esito.annotazioni.trim();
   return CalendarioAppuntamento(
-    id: base.id.isEmpty ? const Uuid().v4() : base.id,
+    id: base.id.isNotEmpty ? base.id : (idNuovo ?? const Uuid().v4()),
     medicoId: base.medicoId,
     data: DateTime(
       data.year,
@@ -466,6 +492,39 @@ Future<_EsitoDettaglio?> _apriFinestra(
               );
             }
 
+            /// Avviso non bloccante quando la data scelta cade in un periodo
+            /// di stop (ferie, festivi, chiusure). Un appuntamento lì si può
+            /// ancora salvare — può essere una visita straordinaria — ma
+            /// l'utente deve vederlo prima di confermare: lo scheduler quei
+            /// giorni li salta, quindi è facile sbagliarsi di un giorno.
+            Widget avvisoStop() {
+              final data = dataScelta;
+              if (data == null) return const SizedBox.shrink();
+              final stop = dialogRef.watch(giorniNonLavorativiProvider);
+              if (!stop.contains(DateTime(data.year, data.month, data.day))) {
+                return const SizedBox.shrink();
+              }
+              return Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 8,
+                  ),
+                  decoration: BoxDecoration(
+                    color: Colors.red.withValues(alpha: 0.08),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Text(
+                    'Questa data è in un periodo non lavorativo: lo scheduler '
+                    'non ci pianifica appuntamenti.',
+                    style: TextStyle(color: Colors.red.shade700, fontSize: 12),
+                  ),
+                ),
+              );
+            }
+
             return Dialog(
               insetPadding: const EdgeInsets.symmetric(
                 horizontal: 12,
@@ -604,6 +663,7 @@ Future<_EsitoDettaglio?> _apriFinestra(
                                   ),
                                 ],
                               ),
+                              avvisoStop(),
                               const SizedBox(height: 16),
                               intestazione('Medico'),
                               dato(Icons.phone_rounded, 'Telefono', telefono),

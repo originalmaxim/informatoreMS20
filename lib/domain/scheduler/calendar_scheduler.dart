@@ -47,6 +47,9 @@ DateTime _aggiungiPeriodicita(DateTime data, int periodicitaGiorni) {
   return data.add(Duration(days: periodicitaGiorni));
 }
 
+/// Giorno di stop per tutti (vedi `periodi_non_lavorativi`).
+DateTime _soloGiorno(DateTime d) => DateTime(d.year, d.month, d.day);
+
 class _Slot {
   final int inizio;
   final int fine;
@@ -86,6 +89,10 @@ class CalendarScheduler {
     int maxMediciPerGiorno = 8,
     // Nuovo parametro: fasce orarie esterne alla tabella medici
     List<FasciaOraria> fasceOrarie = const [],
+    // Giorni in cui non si lavora per nessuno (ferie, festivi, chiusure):
+    // calcolati da `periodi_non_lavorativi`. Lo scheduler non ci mette
+    // appuntamenti e non ci conta il limite giornaliero.
+    Set<DateTime> giorniNonLavorativi = const {},
   }) {
     // === PRE-CALCOLO: raggruppa esistenti e fasce per medicoId UNA SOLA VOLTA ===
     // Senza queste mappe, il codice faceva scan lineari multipli ad ogni
@@ -192,6 +199,8 @@ class CalendarScheduler {
     // _maxIterazioniTotali usciamo per evitare di bloccare la UI per sempre.
     int iterazioniTotali = 0;
 
+    final nonLavorativi = giorniNonLavorativi.map(_soloGiorno).toSet();
+
     for (final medico in mediciOrdinati) {
       if (iterazioniTotali >= _maxIterazioniTotali) break;
 
@@ -224,6 +233,17 @@ class CalendarScheduler {
               'CalendarScheduler: raggiunto cap di $_maxIterazioniTotali iterazioni, terminazione anticipata. '
               'Medici processati parzialmente.');
           break;
+        }
+
+        // Giorno di stop (ferie/festivi/chiusure) per tutti: lo scheduler lo
+        // salta senza applicare la periodicità. È un giorno "perso", non un
+        // giorno in cui il medico non riceve: si riprova domani, come per il
+        // limite giornaliero. Applicare `_aggiungiPeriodicita` qui salterebbe
+        // di un mese intero i medici la cui visita cadeva in un giorno di
+        // chiusura (stesso motivo della nota in `_trovaProssimoGiornoValido`).
+        if (nonLavorativi.contains(candidata.dateOnly)) {
+          candidata = candidata.add(const Duration(days: 1));
+          continue;
         }
 
         // O(1) invece di generati.where(...).length
@@ -270,7 +290,9 @@ class CalendarScheduler {
         } else {
           // Nessun slot disponibile per questa data (medico non riceve in questo giorno o tutti gli slot sono occupati)
           // Trova il prossimo giorno valido per il medico
-          final prossimo = _trovaProssimoGiornoValido(medico, candidata, occupazione, rangeEnd, fasceUtilizzabili);
+          final prossimo = _trovaProssimoGiornoValido(
+              medico, candidata, occupazione, rangeEnd, fasceUtilizzabili,
+              nonLavorativi);
           // Difesa: se per qualche motivo prossimo <= candidata, forziamo +1 giorno
           // per evitare loop infinito
           if (!prossimo.isAfter(candidata)) {
@@ -365,7 +387,8 @@ class CalendarScheduler {
     DateTime dataPartenza,
     Map<DateTime, List<_Slot>> occupazione,
     DateTime rangeEnd,
-    List<FasciaOraria> fasceMedico, {
+    List<FasciaOraria> fasceMedico,
+    Set<DateTime> giorniNonLavorativi, {
     int maxDays = 90,
   }) {
     var giornoCorrente = dataPartenza.dateOnly;
@@ -373,6 +396,13 @@ class CalendarScheduler {
 
     while ((giornoCorrente.isBefore(rangeEnd) || giornoCorrente.isAtSameMomentAs(rangeEnd)) && giorniContati < maxDays) {
       giorniContati++;
+
+      // Un giorno di stop vale per tutti: anche se il medico ha una fascia
+      // valida quel giorno, non si propone nulla e si guarda il giorno dopo.
+      if (giorniNonLavorativi.contains(giornoCorrente)) {
+        giornoCorrente = giornoCorrente.add(const Duration(days: 1));
+        continue;
+      }
 
       // Controlla se il medico ha fasce orarie valide per questo giorno
       final hasFasceValide = fasceMedico.any((f) => f.isValidaPer(giornoCorrente));

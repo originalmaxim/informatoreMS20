@@ -11,19 +11,52 @@ import 'package:informatoreMS20/presentation/providers/stati_selezionati_provide
 import 'package:informatoreMS20/presentation/providers/zone_provider.dart';
 import 'package:informatoreMS20/presentation/providers/zone_selezionate_provider.dart';
 
+/// I tre provider di stato dei filtri Distretto / Zona / Area.
+///
+/// Un oggetto invece di tre parametri: `TripleFilterRow` ne riceve uno solo,
+/// e le schermate che usano i provider condivisi non devono passarli.
+class FiltriProviders {
+  const FiltriProviders({
+    required this.distretti,
+    required this.zone,
+    required this.aree,
+  });
+
+  /// I provider condivisi (Medici e Gestisci).
+  static final FiltriProviders condivisi = FiltriProviders(
+    distretti: distrettiSelezionatiProvider,
+    zone: zoneSelezionateProvider,
+    aree: areeSelezionateProvider,
+  );
+
+  final StateNotifierProvider<DistrettiSelezionatiNotifier, Set<int>>
+      distretti;
+  final StateNotifierProvider<ZoneSelezionateNotifier, Set<String>> zone;
+  final StateNotifierProvider<AreeSelezionateNotifier, Set<String>> aree;
+}
+
 /// Riga compatta con i filtri Distretti / Zone / Aree (+ Stati, opzionale),
 /// condivisa tra le schermate Medici, Pianifica e Gestisci.
 ///
 /// Ogni campo mostra solo la caption sul bordo e l'icona al centro (nessun
 /// testo). L'icona si accentua quando il filtro ha delle selezioni attive e il
-/// campo porta un badge con il numero di selezioni. Lo stato è condiviso: i
-/// provider sono gli stessi usati dalle liste.
+/// campo porta un badge con il numero di selezioni.
+///
+/// I provider si possono scegliere con [provider]. Il default sono quelli
+/// condivisi (Medici e Gestisci); Pianifica passa i propri, perché lì i filtri
+/// agiscono sulla generazione e non devono influenzare le altre schermate.
 class TripleFilterRow extends ConsumerWidget {
   const TripleFilterRow({
     super.key,
     this.mostraFiltroStati = false,
     this.statiDisponibili = StatoCalendario.values,
+    this.provider,
   });
+
+  /// Provider dei tre filtri. `null` = quelli condivisi.
+  final FiltriProviders? provider;
+
+  FiltriProviders get _providers => provider ?? FiltriProviders.condivisi;
 
   /// Il filtro per stato ha senso solo dove si mostrano appuntamenti
   /// (Pianifica, Gestisci), non nella lista medici.
@@ -37,9 +70,15 @@ class TripleFilterRow extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final distrettiSelezionati = ref.watch(distrettiSelezionatiProvider);
-    final zoneSelezionate = ref.watch(zoneSelezionateProvider);
-    final areeSelezionate = ref.watch(areeSelezionateProvider);
+    // `distrettiStato`, `zoneStato`, `areeStato` sono lo STATO delle
+    // selezioni (e cambiano con il gruppo scelto); le liste da mostrare nel
+    // dialog vengono dai provider di dati, uguali per tutti.
+    final distrettiStato = _providers.distretti;
+    final zoneStato = _providers.zone;
+    final areeStato = _providers.aree;
+    final distrettiSelezionati = ref.watch(distrettiStato);
+    final zoneSelezionate = ref.watch(zoneStato);
+    final areeSelezionate = ref.watch(areeStato);
     final statiSelezionati = ref.watch(statiSelezionatiProvider);
 
     final filtri = <Widget>[
@@ -55,10 +94,9 @@ class TripleFilterRow extends ConsumerWidget {
           idOf: (d) => d.codice,
           labelOf: (d) => _truncateLabel(d.campoDescrittivo),
           onApply: (selected) => ref
-              .read(distrettiSelezionatiProvider.notifier)
+              .read(distrettiStato.notifier)
               .replaceAll(selected.cast<int>()),
-          onClear: () =>
-              ref.read(distrettiSelezionatiProvider.notifier).clearAll(),
+          onClear: () => ref.read(distrettiStato.notifier).clearAll(),
         ),
       ),
       _CompactFilterField(
@@ -73,9 +111,9 @@ class TripleFilterRow extends ConsumerWidget {
           idOf: (z) => z.id,
           labelOf: (z) => z.nome,
           onApply: (selected) => ref
-              .read(zoneSelezionateProvider.notifier)
+              .read(zoneStato.notifier)
               .replaceAll(selected.cast<String>()),
-          onClear: () => ref.read(zoneSelezionateProvider.notifier).clearAll(),
+          onClear: () => ref.read(zoneStato.notifier).clearAll(),
         ),
       ),
       _CompactFilterField(
@@ -90,9 +128,9 @@ class TripleFilterRow extends ConsumerWidget {
           idOf: (a) => a.id,
           labelOf: (a) => a.nome,
           onApply: (selected) => ref
-              .read(areeSelezionateProvider.notifier)
+              .read(areeStato.notifier)
               .replaceAll(selected.cast<String>()),
-          onClear: () => ref.read(areeSelezionateProvider.notifier).clearAll(),
+          onClear: () => ref.read(areeStato.notifier).clearAll(),
         ),
       ),
       if (mostraFiltroStati)

@@ -9,11 +9,18 @@ final zonaRepositoryProvider = Provider<ZonaRepository>((ref) {
   return SupabaseZonaRepository(ref.watch(tableStoreProvider('zone')));
 });
 
-/// Provider che espone la lista delle zone.
+/// Provider che espone la lista delle zone, in **ordine alfabetico**.
+///
+/// Il repository le restituisce nell'ordine della chiave (`_sortByPk` su
+/// `TableStore`), cioè l'ordine in cui sono state inserite.
 final zoneProvider = FutureProvider<List<Zona>>((ref) async {
   ref.watch(datiVersionProvider);
   final repo = ref.watch(zonaRepositoryProvider);
-  return repo.getAll();
+  final zone = await repo.getAll();
+  zone.sort(
+    (a, b) => a.nome.toLowerCase().compareTo(b.nome.toLowerCase()),
+  );
+  return zone;
 });
 
 /// Provider che mappa zonaId -> Zona.

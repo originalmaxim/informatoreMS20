@@ -7,8 +7,10 @@ import 'package:informatoreMS20/data/remote/data_errors.dart';
 import 'package:informatoreMS20/presentation/providers/calendario_provider.dart';
 import 'package:informatoreMS20/presentation/providers/distretto_provider.dart';
 import 'package:informatoreMS20/presentation/providers/medici_provider.dart';
+import 'package:informatoreMS20/presentation/providers/periodi_non_lavorativi_provider.dart';
 import 'package:informatoreMS20/presentation/providers/specializzazione_provider.dart';
-import 'package:informatoreMS20/presentation/screens/appuntamento_edit_screen.dart';
+import 'package:informatoreMS20/core/models/medico.dart';
+import 'package:informatoreMS20/presentation/widgets/appuntamento_dettaglio_dialog.dart';
 import 'package:informatoreMS20/presentation/widgets/appuntamento_riga.dart';
 import 'package:informatoreMS20/presentation/widgets/nuovo_appuntamento_dialog.dart';
 
@@ -32,6 +34,7 @@ class _CalendarioMeseScreenState extends ConsumerState<CalendarioMeseScreen> {
   @override
   Widget build(BuildContext context) {
     final calendarioAsync = ref.watch(calendarioProvider);
+    final giorniStop = ref.watch(giorniNonLavorativiProvider);
 
     return Scaffold(
       appBar: AppBar(
@@ -57,6 +60,22 @@ class _CalendarioMeseScreenState extends ConsumerState<CalendarioMeseScreen> {
               ],
             ),
             child: TableCalendar(
+              // La settimana del calendario parte da lunedì. Il default della
+              // libreria è domenica, ed è da lì che veniva la colonna "Sun".
+              startingDayOfWeek: StartingDayOfWeek.monday,
+              // Senza questo formatter `TableCalendar` userebbe `intl` in
+              // inglese ("Sun", "Mon"…): la riga è qui scritta in italiano,
+              // nell'ordine della settimana italiana.
+              daysOfWeekStyle: const DaysOfWeekStyle(
+                // Una lettera sola: "Lun Mar Mer..." non entra nelle colonne
+                // del mese su telefono.
+                dowTextFormatter: _inizialeGiorno,
+              ),
+              // Anche il titolo del mese verrebbe da `DateFormat.yMMMM` in
+              // inglese ("December 2026"): qui è scritto in italiano.
+              headerStyle: const HeaderStyle(
+                titleTextFormatter: _titoloMese,
+              ),
               firstDay: DateTime.now().subtract(const Duration(days: 30)),
               lastDay: DateTime.now().add(const Duration(days: 365)),
               focusedDay: _focusedDay,
@@ -89,6 +108,20 @@ class _CalendarioMeseScreenState extends ConsumerState<CalendarioMeseScreen> {
                 cellMargin: const EdgeInsets.all(6),
               ),
               calendarBuilders: CalendarBuilders(
+                // Giorni di stop (ferie, festivi, chiusure): fondo rosso
+                // tenue e testo rosso, sullo stesso giorno che lo scheduler
+                // salta. Restano selezionabili: un appuntamento in tabella
+                // che cade lì va comunque potuto aprire.
+                defaultBuilder: (context, day, focusedDay) {
+                  final g = DateTime(day.year, day.month, day.day);
+                  if (!giorniStop.contains(g)) return null;
+                  return _cellaStop(context, day);
+                },
+                outsideBuilder: (context, day, focusedDay) {
+                  final g = DateTime(day.year, day.month, day.day);
+                  if (!giorniStop.contains(g)) return null;
+                  return _cellaStop(context, day, attenuata: true);
+                },
                 markerBuilder: (context, date, events) {
                   final giorno = DateTime(date.year, date.month, date.day);
                   final contatore = ref.watch(contatoreDelGiornoProvider(giorno));
@@ -139,8 +172,19 @@ class _CalendarioMeseScreenState extends ConsumerState<CalendarioMeseScreen> {
                 final fasceById = ref.watch(fasciaByIdProvider);
                 final distrettoByCodice = ref.watch(distrettoByCodiceProvider);
 
+                // Il giorno selezionato è in un periodo di stop: la lista
+                // resta (un appuntamento in tabella lì va potuto aprire), ma
+                // si dice che non è un giorno pianificato.
+                final giornoStop = _selectedDay != null &&
+                    giorniStop.contains(DateTime(
+                      _selectedDay!.year,
+                      _selectedDay!.month,
+                      _selectedDay!.day,
+                    ));
+
                 return Column(
                   children: [
+                    if (giornoStop) _bannerGiornoStop(),
                     // Riepilogo settimanale del mese
                     Padding(
                       padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
@@ -178,15 +222,7 @@ class _CalendarioMeseScreenState extends ConsumerState<CalendarioMeseScreen> {
                                       : null,
                                   onTap: () {
                                     if (medico != null) {
-                                      Navigator.of(context).push(
-                                        MaterialPageRoute(
-                                          builder: (_) => AppuntamentoEditScreen(
-                                            medico: medico,
-                                            appuntamento: app,
-                                            salvaComeConcordato: true,
-                                          ),
-                                        ),
-                                      );
+                                      _apriDettaglio(app, medico);
                                     }
                                   },
                                   // Swipe per eliminare solo sulle righe in
@@ -212,6 +248,54 @@ class _CalendarioMeseScreenState extends ConsumerState<CalendarioMeseScreen> {
             ),
           ),
         ],
+      ),
+    );
+  }
+
+  /// Striscia sotto il calendario quando il giorno selezionato è in un
+  /// periodo non lavorativo.
+  Widget _bannerGiornoStop() {
+    return Container(
+      width: double.infinity,
+      margin: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      decoration: BoxDecoration(
+        color: Colors.red.withValues(alpha: 0.08),
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: Row(
+        children: [
+          Icon(Icons.event_busy_rounded, size: 18, color: Colors.red.shade700),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              'Giorno non lavorativo: non viene pianificato.',
+              style: TextStyle(color: Colors.red.shade700, fontSize: 13),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// Cella del calendario per un giorno di stop. Fuori tema resta la stessa
+  /// forma del default (cerchio) ma attenuata, come fa `TableCalendar`.
+  Widget _cellaStop(BuildContext context, DateTime day, {bool attenuata = false}) {
+    final rosso = Colors.red.shade700;
+    return Container(
+      margin: const EdgeInsets.all(4),
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: Colors.red.withValues(alpha: attenuata ? 0.06 : 0.10),
+        shape: BoxShape.circle,
+        border: Border.all(color: rosso.withValues(alpha: attenuata ? 0.3 : 0.6)),
+      ),
+      child: Text(
+        '${day.day}',
+        style: TextStyle(
+          color: rosso.withValues(alpha: attenuata ? 0.45 : 1.0),
+          fontWeight: FontWeight.w600,
+        ),
       ),
     );
   }
@@ -310,6 +394,24 @@ class _CalendarioMeseScreenState extends ConsumerState<CalendarioMeseScreen> {
     }
   }
 
+  /// Apre la finestra di dettaglio condivisa con Pianifica e Gestisci, invece
+  /// della vecchia schermata "Modifica Appuntamento". Lo stato non cambia con
+  /// "Conferma": l'appuntamento è già in tabella.
+  Future<void> _apriDettaglio(
+    CalendarioAppuntamento app,
+    Medico medico,
+  ) async {
+    final salvato = await mostraAppuntamentoDettaglio(
+      context,
+      ref,
+      app: app,
+      medico: medico,
+      statoSuConferma: null,
+      messaggioConferma: 'Appuntamento aggiornato',
+    );
+    if (salvato) ref.invalidate(calendarioProvider);
+  }
+
   /// Pulsante in fondo alla lista: largo e centrato, occupa il posto della
   /// vecchia ricerca medico. La data è quella del giorno selezionato; senza
   /// selezione il pulsante è disabilitato e mostra il segnaposto __/__/____.
@@ -343,4 +445,28 @@ class _CalendarioMeseScreenState extends ConsumerState<CalendarioMeseScreen> {
       titolo: 'Nuovo appuntamento del ${giorno.formatItalia()}',
     );
   }
+}
+
+/// Iniziale del giorno della settimana in italiano.
+///
+/// Scritta qui e non via `intl`: `TableCalendar` chiama `DateFormat` con la
+/// sua locale, che senza i dati caricati lancerebbe `LocaleDataException` e
+/// il calendario non si disegnerebbe. Sette lettere fisse non costano nulla
+/// da mantenere e non dipendono dall'inizializzazione.
+String _inizialeGiorno(DateTime day, dynamic locale) {
+  const iniziali = ['L', 'M', 'M', 'G', 'V', 'S', 'D']; // lunedì → domenica
+  return iniziali[day.weekday - 1];
+}
+
+/// Titolo del mese in italiano ("dicembre 2026").
+///
+/// Come [_inizialeGiorno], non passa da `intl`: senza i dati della locale
+/// caricati `TableCalendar` solleverebbe `LocaleDataException` e il
+/// calendario non si disegnerebbe. I nomi dei mesi sono dodici, scritti qui.
+String _titoloMese(DateTime mese, dynamic locale) {
+  const mesi = [
+    'gennaio', 'febbraio', 'marzo', 'aprile', 'maggio', 'giugno',
+    'luglio', 'agosto', 'settembre', 'ottobre', 'novembre', 'dicembre',
+  ];
+  return '${mesi[mese.month - 1]} ${mese.year}';
 }

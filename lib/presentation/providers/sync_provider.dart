@@ -16,6 +16,7 @@ import 'asl_provider.dart';
 import 'calendario_provider.dart';
 import 'distretto_provider.dart';
 import 'medici_provider.dart';
+import 'periodi_non_lavorativi_provider.dart';
 import 'specializzazione_provider.dart';
 import 'zone_provider.dart';
 
@@ -63,6 +64,8 @@ void invalidateTables(ProviderContainer container, Set<String> tabelle) {
         container.invalidate(fasceOrarieMedicoProvider);
       case 'calendario_appuntamenti':
         container.invalidate(calendarioProvider);
+      case 'periodi_non_lavorativi':
+        container.invalidate(periodiNonLavorativiProvider);
     }
   }
   // `datiVersionProvider` è la rete di sicurezza: i provider che dipendono da

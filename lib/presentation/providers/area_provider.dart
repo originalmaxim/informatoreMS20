@@ -9,11 +9,20 @@ final areaRepositoryProvider = Provider<AreaRepository>((ref) {
   return SupabaseAreaRepository(ref.watch(tableStoreProvider('aree')));
 });
 
-/// Provider che espone la lista delle aree.
+/// Provider che espone la lista delle aree, in **ordine alfabetico**.
+///
+/// I repository ordinano per chiave (l'id `A001`, `A002`…), che così vanno
+/// in ordine di inserimento, non alfabetico. Qui si riordina per nome:
+/// l'ordine vale per tutte le liste che mostrano le aree (anagrafica medico,
+/// schermata Aree, filtro di Pianifica), così ognuna non deve riordinarsi.
 final areaProvider = FutureProvider<List<Area>>((ref) async {
   ref.watch(datiVersionProvider);
   final repo = ref.watch(areaRepositoryProvider);
-  return repo.getAll();
+  final aree = await repo.getAll();
+  aree.sort(
+    (a, b) => a.etichetta.toLowerCase().compareTo(b.etichetta.toLowerCase()),
+  );
+  return aree;
 });
 
 /// Provider che mappa id -> Area.

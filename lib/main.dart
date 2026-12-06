@@ -2,6 +2,7 @@
 // (`widgets.dart` la esporta solo con `show Brightness, UniqueKey`).
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:informatoreMS20/core/providers/supabase_provider.dart';
@@ -13,6 +14,7 @@ import 'package:informatoreMS20/presentation/screens/login_screen.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+
 
   // Preferenze persistite (utente corrente, medici per giorno). Se
   // `SharedPreferences` non è disponibile si prosegue con lo store in memoria:
@@ -55,6 +57,17 @@ class MyApp extends ConsumerWidget {
         return MaterialApp(
           title: 'informatoreMS20',
           debugShowCheckedModeBanner: false,
+          // Tutta l'app in italiano: date picker, time picker, "Annulla",
+          // intestazioni e nomi di mesi/giorni del TableCalendar.
+          locale: const Locale('it', 'IT'),
+          supportedLocales: const [Locale('it', 'IT')],
+          localizationsDelegates: const [
+            GlobalMaterialLocalizations.delegate,
+            GlobalWidgetsLocalizations.delegate,
+            GlobalCupertinoLocalizations.delegate,
+          ],
+          // Su web centra l'app in una colonna da telefono.
+          builder: (context, child) => _materialAppBuilder(context, child!),
           theme: ThemeData(
             colorScheme: ColorScheme.fromSeed(
               seedColor: const Color(0xFF4ECDC4),
@@ -72,30 +85,6 @@ class MyApp extends ConsumerWidget {
                 borderRadius: BorderRadius.circular(12),
               ),),
           ),
-          // Su web la finestra del browser è molto più larga di un telefono e
-          // l'app è un layout da telefono: senza vincolo si stira su tutta la
-          // pagina. Qui la si centra in una colonna da 480 px.
-          //
-          // Su un telefono il vincolo è inerte (lo schermo è più stretto di
-          // 480) e la pagina resta a tutta larghezza.
-          //
-          // `builder` avvolge il Navigator, quindi il vincolo vale per tutte
-          // le schermate raggiunte con Navigator.push, non solo per la home.
-          //
-          // Su Android/iOS/desktop `kIsWeb` è false e si restituisce `child`
-          // invariato: nessuna modifica al comportamento mobile.
-          builder: (context, child) {
-            if (!kIsWeb) return child!;
-            return ColoredBox(
-              color: Theme.of(context).colorScheme.surfaceContainerHighest,
-              child: Center(
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 480),
-                  child: child!,
-                ),
-              ),
-            );
-          },
           home: isAuthenticated ? const HomeScreen() : const LoginScreen(),
         );
       },
@@ -119,4 +108,24 @@ class MyApp extends ConsumerWidget {
       ),
     );
   }
+}
+/// `builder` di `MaterialApp`: su web centra l'app in una colonna da 480 px,
+/// su mobile restituisce il figlio invariato.
+///
+/// Su web la finestra del browser è molto più larga di un telefono e l'app è
+/// un layout da telefono: senza vincolo si stira su tutta la pagina. Su un
+/// telefono il vincolo è inerte (lo schermo è più stretto di 480). `builder`
+/// avvolge il Navigator, quindi il vincolo vale per tutte le schermate
+/// raggiunte con `Navigator.push`, non solo per la Home.
+Widget _materialAppBuilder(BuildContext context, Widget child) {
+  if (!kIsWeb) return child;
+  return ColoredBox(
+    color: Theme.of(context).colorScheme.surfaceContainerHighest,
+    child: Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 480),
+        child: child,
+      ),
+    ),
+  );
 }

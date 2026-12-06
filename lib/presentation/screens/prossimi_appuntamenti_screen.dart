@@ -4,13 +4,11 @@ import 'package:informatoreMS20/core/extensions/date_time_extension.dart';
 import 'package:informatoreMS20/core/models/calendario_appuntamento.dart';
 import 'package:informatoreMS20/core/models/medico.dart';
 import 'package:informatoreMS20/presentation/providers/zone_provider.dart';
-import 'package:informatoreMS20/presentation/providers/zone_selezionate_provider.dart';
+import 'package:informatoreMS20/presentation/providers/filtri_pianifica_provider.dart';
 import 'package:informatoreMS20/presentation/providers/calendario_provider.dart';
 import 'package:informatoreMS20/presentation/providers/medici_provider.dart';
 import 'package:informatoreMS20/presentation/providers/specializzazione_provider.dart';
 import 'package:informatoreMS20/presentation/providers/distretto_provider.dart';
-import 'package:informatoreMS20/presentation/providers/distretti_selezionati_provider.dart';
-import 'package:informatoreMS20/presentation/providers/area_provider.dart';
 import 'package:informatoreMS20/presentation/providers/stati_selezionati_provider.dart';
 import 'package:informatoreMS20/presentation/widgets/appuntamento_dettaglio_dialog.dart';
 import 'package:informatoreMS20/presentation/widgets/appuntamento_riga.dart';
@@ -24,14 +22,12 @@ class ProssimiAppuntamentiScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final calendarioAsync = ref.watch(calendarioProvider);
-    final zoneSelezionate = ref.watch(zoneSelezionateProvider);
-    final distrettiSelezionati = ref.watch(distrettiSelezionatiProvider);
-    final areeSelezionate = ref.watch(areeSelezionateProvider);
+    // I filtri di Pianifica sono i PROPRI (non quelli condivisi con Gestisci):
+    // qui agiscono sulla generazione, non solo sulla lista.
+    final filtri = ref.watch(statoFiltriPianificaProvider);
     final statiSelezionati = ref.watch(statiSelezionatiProvider);
-    final fasciaPrincipaleMap = ref.watch(fasciaPrincipaleProvider);
     final medicoMap = ref.watch(medicoByIdProvider);
     final zonaPerMedico = ref.watch(zonaPerMedicoProvider);
-    final distrettoPerMedico = ref.watch(distrettoPerMedicoProvider);
     // Per la card condivisa: struttura/indirizzo della fascia e distretto.
     final fasciaById = ref.watch(fasciaByIdProvider);
     final distrettoByCodice = ref.watch(distrettoByCodiceProvider);
@@ -82,7 +78,7 @@ class ProssimiAppuntamentiScreen extends ConsumerWidget {
                 context,
                 ref,
                 async.requireValue,
-                zoneSelezionate,
+                filtri.zone,
                 zonaPerMedico,
               );
             },
@@ -92,47 +88,33 @@ class ProssimiAppuntamentiScreen extends ConsumerWidget {
       body: Column(
         children: [
           // Filtri distretto / zona / area / stato
-          const TripleFilterRow(mostraFiltroStati: true),
+          TripleFilterRow(
+            mostraFiltroStati: true,
+            provider: FiltriProviders(
+              distretti: distrettiPianificaProvider,
+              zone: zonePianificaProvider,
+              aree: areePianificaProvider,
+            ),
+          ),
           const Divider(height: 1),
           Expanded(
             child: calendarioAsync.when(
               data: (appuntamenti) {
-                final bool hasFiltri =
-                    zoneSelezionate.isNotEmpty ||
-                    distrettiSelezionati.isNotEmpty ||
-                    areeSelezionate.isNotEmpty;
+                final bool hasFiltri = !filtri.vuoto;
+                // Distretto / Zona / Area NON si riapplicano qui: le proposte
+                // sono già generate solo per i medici che passano i filtri
+                // (vedi `calendarioProvider`). Filtrarle anche in vista
+                // nasconderebbe i concordati dei medici esclusi, che sono righe
+                // in tabella e vanno sempre mostrate.
                 final proposti = appuntamenti.where((a) {
                   // Filtro per stato: se l'utente ne ha scelti alcuni si
                   // mostrano SOLO quelli, fatto/annullato compresi. Senza
                   // selezione resta il default: gli appuntamenti conclusi
                   // (fatti/annullati) non compaiono in Pianifica.
                   if (statiSelezionati.isNotEmpty) {
-                    if (!statiSelezionati.contains(a.stato)) return false;
-                  } else if (a.stato.isConcluso) {
-                    return false;
+                    return statiSelezionati.contains(a.stato);
                   }
-                  if (!hasFiltri) return true;
-                  // Filtro per zona
-                  if (zoneSelezionate.isNotEmpty &&
-                      !zoneSelezionate.contains(zonaPerMedico[a.medicoId])) {
-                    return false;
-                  }
-                  // Filtro per distretto
-                  if (distrettiSelezionati.isNotEmpty) {
-                    final distretto = distrettoPerMedico[a.medicoId];
-                    if (distretto == null ||
-                        !distrettiSelezionati.contains(distretto.codice)) {
-                      return false;
-                    }
-                  }
-                  // Filtro per area della fascia principale del medico
-                  if (areeSelezionate.isNotEmpty) {
-                    final idArea = fasciaPrincipaleMap[a.medicoId]?.idArea;
-                    if (idArea == null || !areeSelezionate.contains(idArea)) {
-                      return false;
-                    }
-                  }
-                  return true;
+                  return !a.stato.isConcluso;
                 }).toList();
 
                 // "Saltati": concordati/confermati con data passata e non

@@ -3,7 +3,11 @@
 #   .\deploy-web.ps1                     # build release + deploy
 #   .\deploy-web.ps1 -Message "..."      # con un messaggio di release
 #   .\deploy-web.ps1 -SkipBuild          # pubblica il build/web esistente, senza ricompilare
-#   .\deploy-web.ps1 -Yes                # nessuna conferma prima del deploy
+#
+# Non chiede conferma: dopo la build pubblica e basta. Prima di pubblicare
+# stampa l'indirizzo su cui sta andando (utile per accorgersi subito se il
+# progetto letto da .firebaserc non e' quello che ci si aspettava). -Yes resta
+# accettato solo per compatibilita': non fa piu' niente.
 #
 # La chiave pubblica Supabase non e' nel repo: senza --dart-define-from-file il
 # sito si compila ma non si connette al backend. Per questo il flag e' sempre
@@ -20,7 +24,7 @@
 param(
     [string]$Message = "",
     [switch]$SkipBuild,
-    [switch]$Yes
+    [switch]$Yes  # accettato per retrocompatibilita', non piu' usato
 )
 
 $ErrorActionPreference = "Stop"
@@ -81,17 +85,9 @@ try {
         exit 1
     }
 
-    if (-not $Yes) {
-        Write-Host ""
-        Write-Host "Sto per pubblicare su $sito" -ForegroundColor Yellow
-        $risposta = Read-Host "Continuo? (s/N)"
-        if ($risposta -notmatch '^[sS]') {
-            Write-Host "Deploy annullato." -ForegroundColor Yellow
-            exit 0
-        }
-    }
-
-    Write-Host "Pubblico su Firebase Hosting ($progetto)..." -ForegroundColor Cyan
+    Write-Host ""
+    Write-Host "Pubblicazione in corso su $sito ..." -ForegroundColor Cyan
+    Write-Host "Progetto Firebase: $progetto" -ForegroundColor Cyan
     $deployArgs = @("deploy", "--only", "hosting", "--project", $progetto)
     if (-not [string]::IsNullOrWhiteSpace($Message)) {
         $deployArgs += @("-m", $Message)

@@ -133,6 +133,19 @@ CREATE_STATEMENTS = [
       {UPDATED_AT_DDL}
     )
     """,
+    # ---------------- Periodi non lavorativi ----------------
+    # Intervalli in cui non si lavora per NESSUNO (ferie, festivi, chiusure).
+    # Lo scheduler li salta. Le date sono giorni interi ('YYYY-MM-DD'), così
+    # il confronto non dipende dall'ora; la fine è inclusa.
+    f"""
+    create table if not exists public.periodi_non_lavorativi (
+      "id"          text primary key,
+      "dataInizio"  text not null,
+      "dataFine"    text not null,
+      "descrizione" text,
+      {UPDATED_AT_DDL}
+    )
+    """,
     # ---------------- Configurazioni / preferenze ----------------
     # Chiave composta (utente, chiave): ogni utente ha le proprie
     # preferenze, condivisibili tra dispositivi. L'app oggi usa
@@ -166,6 +179,7 @@ TABLE_NAMES = [
     "medici",
     "fasceOrarie",
     "calendario_appuntamenti",
+    "periodi_non_lavorativi",
     "configurazioni",
 ]
 
@@ -359,6 +373,7 @@ REALTIME_TABLES = [
     "medici",
     "fasceOrarie",
     "calendario_appuntamenti",
+    "periodi_non_lavorativi",
 ]
 
 

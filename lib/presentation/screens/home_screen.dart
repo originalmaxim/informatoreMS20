@@ -15,6 +15,7 @@ import 'package:informatoreMS20/presentation/screens/calendario_mese_screen.dart
 import 'package:informatoreMS20/presentation/screens/asl_screen.dart';
 import 'package:informatoreMS20/presentation/screens/distretti_screen.dart';
 import 'package:informatoreMS20/presentation/screens/aree_screen.dart';
+import 'package:informatoreMS20/presentation/screens/periodi_non_lavorativi_screen.dart';
 
 class HomeScreen extends ConsumerWidget {
   const HomeScreen({super.key});
@@ -46,7 +47,7 @@ class HomeScreen extends ConsumerWidget {
 /// [versioneApp] con mese, giorno, ora e minuti del momento. Il valore non si
 /// calcola a runtime: è scritto qui, così resta la data della build in cui la
 /// modifica è entrata.
-const String versioneApp = '2.0.12061715';
+const String versioneApp = '2.0.12062235';
 
 class _HomeTitle extends StatelessWidget {
   const _HomeTitle();
@@ -412,6 +413,15 @@ class AppDrawer extends ConsumerWidget {
                       icon: Icons.grid_on_outlined,
                       label: 'Aree',
                       onTap: () => _openScreen(context, const AreeScreen()),
+                    ),
+
+                    const SizedBox(height: 12),
+                    const _SectionLabel('Pianificazione'),
+                    _DrawerItem(
+                      icon: Icons.event_busy_rounded,
+                      label: 'Periodi non lavorativi',
+                      onTap: () => _openScreen(
+                          context, const PeriodiNonLavorativiScreen()),
                     ),
                     const SizedBox(height: 12),
                   ],

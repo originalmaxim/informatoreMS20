@@ -9,11 +9,20 @@ final distrettoRepositoryProvider = Provider<DistrettoRepository>((ref) {
   return SupabaseDistrettoRepository(ref.watch(tableStoreProvider('distretti')));
 });
 
-/// Provider che espone la lista dei distretti.
+/// Provider che espone la lista dei distretti, in **ordine alfabetico**.
+///
+/// Il repository ordina per `codice`, cioè per numero: in anagrafica medico
+/// e in tutte le altre liste il distretto si cerca per nome, quindi il
+/// numero è solo rumore. L'ordinamento resta qui e non nel repository perché
+/// `distrettiByAslProvider` (chi ne ha bisogno per codice) riordina da sé.
 final distrettoProvider = FutureProvider<List<Distretto>>((ref) async {
   ref.watch(datiVersionProvider);
   final repo = ref.watch(distrettoRepositoryProvider);
-  return repo.getAll();
+  final distretti = await repo.getAll();
+  distretti.sort(
+    (a, b) => a.etichetta.toLowerCase().compareTo(b.etichetta.toLowerCase()),
+  );
+  return distretti;
 });
 
 /// Provider che mappa codice -> Distretto.

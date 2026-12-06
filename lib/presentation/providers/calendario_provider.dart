@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:informatoreMS20/core/extensions/date_time_extension.dart';
 import 'package:informatoreMS20/core/models/calendario_appuntamento.dart';
+import 'package:informatoreMS20/core/models/fascia_oraria.dart';
 import 'package:informatoreMS20/core/models/medico.dart';
 import 'package:informatoreMS20/data/repositories/calendario_repository.dart';
 import 'package:informatoreMS20/data/repositories/remote/supabase_calendario_repository.dart';
@@ -8,7 +9,9 @@ import 'package:informatoreMS20/domain/scheduler/calendar_scheduler.dart';
 import 'package:informatoreMS20/presentation/providers/preferenze_provider.dart'
     show maxMediciPerGiornoProvider;
 import 'package:informatoreMS20/presentation/providers/sync_provider.dart';
-import 'package:informatoreMS20/presentation/providers/zone_selezionate_provider.dart';
+import 'package:informatoreMS20/presentation/providers/periodi_non_lavorativi_provider.dart'
+    show periodiNonLavorativiProvider, calcolaGiorniNonLavorativi;
+import 'package:informatoreMS20/presentation/providers/filtri_pianifica_provider.dart';
 
 // Import del provider medici
 import 'package:informatoreMS20/presentation/providers/medici_provider.dart'
@@ -70,7 +73,12 @@ final calendarioProvider = FutureProvider<List<CalendarioAppuntamento>>((ref) as
   ref.watch(datiVersionProvider);
 
   final medici = await ref.watch(mediciProvider.future);
-  final zoneSelezionate = ref.watch(zoneSelezionateProvider);
+  // Filtri di Pianifica (Distretto / Zona / Area): non sono un filtro di
+  // vista ma un vincolo sulla GENERAZIONE. Cambiarli fa rigenerare il
+  // calendario e i posti di `maxMediciPerGiorno` si distribuiscono solo tra i
+  // medici che passano. Gli appuntamenti già in tabella di medici esclusi
+  // restano comunque nella lista: sono righe, non proposte.
+  final filtri = ref.watch(statoFiltriPianificaProvider);
   final range = ref.watch(calendarioRangeProvider);
   final calendarioRepo = ref.watch(calendarioRepositoryProvider);
 
@@ -80,18 +88,33 @@ final calendarioProvider = FutureProvider<List<CalendarioAppuntamento>>((ref) as
   // producendo un calendario vuoto senza alcun errore.
   final allFasce = await ref.watch(fasceOrarieProvider.future);
 
-  // Costruisci map medicoId -> zonaId della fascia principale (nr=0)
-  final zonaPerMedico = <String, String>{};
-  for (final fascia in allFasce.where((f) => f.nr == 0)) {
-    zonaPerMedico[fascia.idMedico] = fascia.zonaId;
+  // Giorni di stop per tutti (ferie, festivi, chiusure): lo scheduler non ci
+  // mette proposte. `await` come per le fasce: una lista vuota perché ancora
+  // in caricamento falseerebbe la pianificazione senza dirlo.
+  final periodiStop = await ref.watch(periodiNonLavorativiProvider.future);
+  final giorniNonLavorativi = calcolaGiorniNonLavorativi(periodiStop);
+
+  // Fascia principale (nr=0) di ogni medico: è la "sede" usata da tutti i
+  // filtri Distretto/Zona/Area.
+  final fasciaPrincipalePerMedico = <String, FasciaOraria>{
+    for (final fascia in allFasce.where((f) => f.nr == 0))
+      fascia.idMedico: fascia,
+  };
+
+  // Filtra i medici che passano i filtri di Pianifica prima dello scheduler.
+  // Con le selezioni vuote non si esclude nessuno.
+  final mediciFiltrati = medici
+      .where((m) => passaFiltriMedico(m, filtri, fasciaPrincipalePerMedico))
+      .toList();
+
+  // Nessun medico da pianificare: il calendario resta comunque una lista
+  // (quella degli appuntamenti esistenti), da cui la schermata toglierà i
+  // proposti. Restituire `[]` qui farebbe sparire anche i concordati già
+  // salvati, che invece vanno mostrati.
+  if (mediciFiltrati.isEmpty) {
+    final esistentiSenzaGenerazione = await calendarioRepo.getAll();
+    return esistentiSenzaGenerazione;
   }
-
-  // Filtra i medici in base alla zona della loro fascia principale
-  final mediciFiltrati = zoneSelezionate.isEmpty
-      ? medici
-      : medici.where((m) => zoneSelezionate.contains(zonaPerMedico[m.id])).toList();
-
-  if (mediciFiltrati.isEmpty) return [];
 
   final esistenti = await calendarioRepo.getAll();
 
@@ -104,44 +127,43 @@ final calendarioProvider = FutureProvider<List<CalendarioAppuntamento>>((ref) as
     esistenti: esistenti,
     maxMediciPerGiorno: maxMedici,
     fasceOrarie: allFasce,
+    giorniNonLavorativi: giorniNonLavorativi,
   );
 
-  // Merge: esistenti hanno precedenza sui generati
-  // Mappa medicoId + data per gestire i duplicati
-  final medicoPerData = <String, CalendarioAppuntamento>{};
+  // Merge: righe di tabella e proposte dello scheduler.
+  //
+  // Regola, per coppia (medico, giorno):
+  // - le righe in tabella (tutto tranne `proposto`) entrano SEMPRE e tutte;
+  // - una proposta generata entra solo se quel giorno non ha già una riga in
+  //   tabella e non ha già un'altra proposta.
+  //
+  // La regola precedente era "una sola riga per chiave, con la priorità dello
+  // stato": sembrava deduplicare, ma le righe **identiche** in tabella (un
+  // doppio inserimento, es. doppio tap sul salvataggio) hanno la stessa
+  // priorità, quindi la prima vinceva, la seconda veniva scartata e la vista
+  // ne mostrava una sola. Appena la lista veniva ricalcolata — al primo cambio
+  // dei filtri, che rigenera `calendarioProvider` — le due righe ricomparivano
+  // entrambe. Non si nasconde un doppio inserimento: due righe in tabella sono
+  // due appuntamenti, e vanno visti (e cancellati) tutti e due.
+  final perGiorno = <String, List<CalendarioAppuntamento>>{};
+  String chiaveGiorno(CalendarioAppuntamento a) =>
+      '${a.medicoId}:${a.soloData.year}-${a.soloData.month}-${a.soloData.day}';
 
-  // Prima aggiungiamo quelli esistenti
   for (final app in esistenti) {
-    final key = '${app.medicoId}:${app.soloData.year}-${app.soloData.month}-${app.soloData.day}';
-    final prioritaStato = {
-      StatoCalendario.fatto: 4,
-      StatoCalendario.annullato: 3,
-      StatoCalendario.concordato: 2,
-      StatoCalendario.confermato: 1,
-      StatoCalendario.proposto: 0,
-    };
-    final esistente = medicoPerData[key];
-    if (esistente == null ||
-        (prioritaStato[app.stato] ?? 0) > (prioritaStato[esistente.stato] ?? 0)) {
-      medicoPerData[key] = app;
-    }
+    if (app.stato == StatoCalendario.proposto) continue;
+    (perGiorno[chiaveGiorno(app)] ??= []).add(app);
   }
 
-  // Poi aggiungiamo i generati solo se non esiste già un appuntamento concordato/confermato per quel giorno
   for (final g in generati) {
-    // Non aggiungere se esiste già un appuntamento concordato/confermato per lo stesso medico nello stesso giorno
-    final key = '${g.medicoId}:${g.soloData.year}-${g.soloData.month}-${g.soloData.day}';
-    final esisteConcordato = medicoPerData.values.any((a) =>
-        a.medicoId == g.medicoId &&
-        a.soloData.isAtSameMomentAs(g.soloData) &&
-        (a.stato == StatoCalendario.concordato || a.stato == StatoCalendario.confermato));
-
-    if (!esisteConcordato && !medicoPerData.containsKey(key)) {
-      medicoPerData[key] = g;
+    final key = chiaveGiorno(g);
+    if (!perGiorno.containsKey(key)) {
+      perGiorno[key] = [g];
     }
+    // Altrimenti quel medico ha già una riga in tabella (o una proposta) in
+    // quel giorno: la proposta generata non si aggiunge.
   }
 
-  return medicoPerData.values.toList();
+  return [for (final righe in perGiorno.values) ...righe];
 });
 
 /// Provider per salvare un appuntamento nel calendario.
@@ -369,9 +391,8 @@ final contatoreDelGiornoProvider = Provider.autoDispose
 
 /// Ripartizione settimanale degli appuntamenti del mese visualizzato.
 ///
-/// Le settimane sono quelle del calendario (lunedì → domenica): la prima
-/// parte dal giorno 1 del mese e le successive ogni 7 giorni, anche quando
-/// sconfinano nel mese dopo. Conta solo gli appuntamenti in tabella
+/// Le settimane sono quelle del calendario (lunedì → domenica), le stesse
+/// righe che disegna `TableCalendar`. Conta solo gli appuntamenti in tabella
 /// (`totaleConfermati`), gli stessi che il Calendario mostra.
 class RipartizioneSettimanale {
   /// Totale degli appuntamenti del mese (la somma delle settimane).
@@ -382,7 +403,7 @@ class RipartizioneSettimanale {
 
   const RipartizioneSettimanale({required this.totale, required this.settimane});
 
-  /// Es. `24 visite nel mese, settimanali 5+5+5+5+4`.
+  /// Es. `24 visite nel mese, settimanali 5+5+5+4+1`.
   String get descrizione {
     final ripartizione = settimane.join('+');
     return '$totale ${totale == 1 ? 'visita' : 'visite'} nel mese, '
@@ -397,23 +418,27 @@ final ripartizioneSettimanaleProvider =
 
   final primo = DateTime(mese.year, mese.month, 1);
 
+  final ultimo = DateTime(primo.year, primo.month + 1, 0); // ultimo del mese
+  // Le settimane sono quelle del calendario (lunedì → domenica), come le
+  // righe che il TableCalendar disegna. Il primo giorno del mese può cadere
+  // a metà settimana: la prima settimana parte dal lunedì precedente, e i
+  // giorni che cadono nel mese prima non contano. Così il numero di settimane
+  // e il modo di raggruppare i giorni coincidono con quello che si vede.
+  var lunedi = primo.subtract(Duration(days: primo.weekday - DateTime.monday));
   final settimane = <int>[];
   var totale = 0;
-  // Le settimane partono dal primo del mese e si contano a blocchi di 7
-  // giorni: l'ultima può essere parziale.
-  for (var inizio = primo;
-      inizio.month == primo.month && inizio.year == primo.year;
-      inizio = inizio.add(const Duration(days: 7))) {
+  while (lunedi.isBefore(ultimo) || lunedi.isAtSameMomentAs(ultimo)) {
     var sommaSettimana = 0;
     for (var i = 0; i < 7; i++) {
-      final giorno = inizio.add(Duration(days: i));
-      // Ferma il conteggio a fine mese: i giorni della settimana che cadono
-      // nel mese successivo non appartengono a questa ripartizione.
-      if (giorno.month != primo.month || giorno.year != primo.year) break;
+      final giorno = lunedi.add(Duration(days: i));
+      // Solo i giorni di questo mese: quelli a cavallo (fine del mese prima,
+      // inizio del mese dopo) appartengono ad altre ripartizioni.
+      if (giorno.month != primo.month || giorno.year != primo.year) continue;
       sommaSettimana += contatori[giorno]?.totaleConfermati ?? 0;
     }
     settimane.add(sommaSettimana);
     totale += sommaSettimana;
+    lunedi = lunedi.add(const Duration(days: 7));
   }
 
   return RipartizioneSettimanale(totale: totale, settimane: settimane);

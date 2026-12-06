@@ -9,6 +9,11 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
+  # Serve per le stringhe del sistema in italiano (date picker, "Annulla",
+  # mesi e giorni del TableCalendar). `intl` da solo non basta: senza
+  # `MaterialApp.locale` i widget di sistema restano in inglese.
+  flutter_localizations:
+    sdk: flutter
   cupertino_icons: ^1.0.8
 
   # State management
