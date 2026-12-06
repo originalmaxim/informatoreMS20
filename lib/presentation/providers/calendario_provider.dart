@@ -362,6 +362,58 @@ final contatoreDelGiornoProvider = Provider.autoDispose
   return contatori[key] ?? const ContatoriGiorno();
 });
 
+/// Ripartizione settimanale degli appuntamenti del mese visualizzato.
+///
+/// Le settimane sono quelle del calendario (lunedì → domenica): la prima
+/// parte dal giorno 1 del mese e le successive ogni 7 giorni, anche quando
+/// sconfinano nel mese dopo. Conta solo gli appuntamenti in tabella
+/// (`totaleConfermati`), gli stessi che il Calendario mostra.
+class RipartizioneSettimanale {
+  /// Totale degli appuntamenti del mese (la somma delle settimane).
+  final int totale;
+
+  /// Appuntamenti per settimana, dalla prima all'ultima del mese.
+  final List<int> settimane;
+
+  const RipartizioneSettimanale({required this.totale, required this.settimane});
+
+  /// Es. `24 visite nel mese, settimanali 5+5+5+5+4`.
+  String get descrizione {
+    final ripartizione = settimane.join('+');
+    return '$totale ${totale == 1 ? 'visita' : 'visite'} nel mese, '
+        'settimanali $ripartizione';
+  }
+}
+
+/// Calcola la [RipartizioneSettimanale] per il mese di [mese].
+final ripartizioneSettimanaleProvider =
+    Provider.family<RipartizioneSettimanale, DateTime>((ref, mese) {
+  final contatori = ref.watch(contatoriPerMeseProvider);
+
+  final primo = DateTime(mese.year, mese.month, 1);
+
+  final settimane = <int>[];
+  var totale = 0;
+  // Le settimane partono dal primo del mese e si contano a blocchi di 7
+  // giorni: l'ultima può essere parziale.
+  for (var inizio = primo;
+      inizio.month == primo.month && inizio.year == primo.year;
+      inizio = inizio.add(const Duration(days: 7))) {
+    var sommaSettimana = 0;
+    for (var i = 0; i < 7; i++) {
+      final giorno = inizio.add(Duration(days: i));
+      // Ferma il conteggio a fine mese: i giorni della settimana che cadono
+      // nel mese successivo non appartengono a questa ripartizione.
+      if (giorno.month != primo.month || giorno.year != primo.year) break;
+      sommaSettimana += contatori[giorno]?.totaleConfermati ?? 0;
+    }
+    settimane.add(sommaSettimana);
+    totale += sommaSettimana;
+  }
+
+  return RipartizioneSettimanale(totale: totale, settimane: settimane);
+});
+
 /// Provider per eliminare un appuntamento dal calendario.
 final eliminaAppuntamentoProvider = Provider((ref) {
   return (String id) async {

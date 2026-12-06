@@ -9,6 +9,7 @@ import 'package:informatoreMS20/presentation/providers/calendario_provider.dart'
 import 'package:informatoreMS20/presentation/providers/medici_provider.dart';
 import 'package:informatoreMS20/presentation/providers/specializzazione_provider.dart';
 import 'package:informatoreMS20/presentation/widgets/appuntamento_card.dart';
+import 'package:informatoreMS20/presentation/widgets/nuovo_appuntamento_dialog.dart';
 
 class CalendarioMeseScreen extends ConsumerStatefulWidget {
   const CalendarioMeseScreen({super.key});
@@ -73,6 +74,16 @@ class _CalendarioMeseScreenState extends ConsumerState<CalendarioMeseScreen> {
                   _selectedDay = selected;
                   _focusedDay = focused;
                 });
+                // Tocco su un giorno: si apre direttamente il "Nuovo
+                // appuntamento" con la data già compilata su quel giorno (e
+                // comunque modificabile). La selezione resta, così la lista
+                // sotto mostra il giorno toccato anche chiudendo il dialog.
+                mostraNuovoAppuntamentoDialog(
+                  context,
+                  ref,
+                  dataIniziale: selected,
+                  titolo: 'Nuovo appuntamento del ${selected.formatItalia()}',
+                );
               },
               onPageChanged: (focused) {
                 setState(() => _focusedDay = focused);
@@ -100,23 +111,17 @@ class _CalendarioMeseScreenState extends ConsumerState<CalendarioMeseScreen> {
                   final giorno = DateTime(date.year, date.month, date.day);
                   final contatore = ref.watch(contatoreDelGiornoProvider(giorno));
 
-                  if (contatore.proposti == 0 && contatore.totaleConfermati == 0) {
+                  // I proposti non compaiono nel Calendario (come in
+                  // Gestisci): niente badge blu, restano solo gli
+                  // appuntamenti della tabella. Le proposte dello scheduler
+                  // si confermano da Pianifica.
+                  if (contatore.totaleConfermati == 0) {
                     return const SizedBox.shrink();
                   }
 
                   return Positioned(
                     bottom: 4,
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        if (contatore.totaleConfermati > 0)
-                          _buildBadge(contatore.totaleConfermati, Colors.teal),
-                        if (contatore.proposti > 0) ...[
-                          if (contatore.totaleConfermati > 0) const SizedBox(width: 4),
-                          _buildBadge(contatore.proposti, Colors.blue),
-                        ],
-                      ],
-                    ),
+                    child: _buildBadge(contatore.totaleConfermati, Colors.teal),
                   );
                 },
               ),
@@ -127,12 +132,38 @@ class _CalendarioMeseScreenState extends ConsumerState<CalendarioMeseScreen> {
           Expanded(
             child: calendarioAsync.when(
               data: (appuntamenti) {
+                // Come in Gestisci, i proposti dello scheduler non entrano
+                // nella lista: questo calendario mostra gli appuntamenti
+                // della tabella. Le proposte si confermano da Pianifica.
                 final appuntamentiGiorno = _selectedDay != null
-                    ? ref.watch(appuntamentiDelGiornoProvider(_selectedDay!))
-                    : [];
+                    ? ref
+                        .watch(appuntamentiDelGiornoProvider(_selectedDay!))
+                        .where((a) => a.stato != StatoCalendario.proposto)
+                        .toList()
+                    : <CalendarioAppuntamento>[];
+
+                // Riepilogo del mese visualizzato: totale e ripartizione
+                // settimanale (es. "24 visite nel mese, settimanali
+                // 5+5+5+5+4"). Sotto il calendario, sopra la lista del giorno.
+                final ripartizione = ref.watch(
+                  ripartizioneSettimanaleProvider(
+                    DateTime(_focusedDay.year, _focusedDay.month, 1),
+                  ),
+                );
 
                 return Column(
                   children: [
+                    // Riepilogo settimanale del mese
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
+                      child: Text(
+                        ripartizione.descrizione,
+                        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                              fontWeight: FontWeight.w600,
+                            ),
+                      ),
+                    ),
+
                     // Header giorno selezionato
                     Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 20),

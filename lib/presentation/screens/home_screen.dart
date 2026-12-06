@@ -23,7 +23,7 @@ class HomeScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Informatore Medico Scientifico'),
+        title: const _HomeTitle(),
         centerTitle: true,
         actions: const [SincronizzaButton(), SizedBox(width: 8)],
       ),
@@ -35,6 +35,40 @@ class HomeScreen extends ConsumerWidget {
         ],
       ),
       bottomNavigationBar: const BottomNavBar(),
+    );
+  }
+}
+
+/// Titolo della Home: "InformatoreMS" e, in piccolo, la versione con lo stamp
+/// dell'ultima modifica (`2.0.mmgghhmm`, es. `2.0.12061146`).
+///
+/// REGOLA: ogni volta che si porta una modifica al programma va aggiornato
+/// [versioneApp] con mese, giorno, ora e minuti del momento. Il valore non si
+/// calcola a runtime: è scritto qui, così resta la data della build in cui la
+/// modifica è entrata.
+const String versioneApp = '2.0.12061159';
+
+class _HomeTitle extends StatelessWidget {
+  const _HomeTitle();
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.baseline,
+      textBaseline: TextBaseline.alphabetic,
+      children: [
+        Text('InformatoreMS', style: theme.textTheme.titleLarge),
+        const SizedBox(width: 6),
+        Text(
+          versioneApp,
+          style: theme.textTheme.labelSmall?.copyWith(
+            color: theme.colorScheme.onSurfaceVariant,
+            fontSize: 10,
+          ),
+        ),
+      ],
     );
   }
 }
