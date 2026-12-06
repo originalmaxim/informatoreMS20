@@ -51,9 +51,10 @@ void main() {
     debugPrint('login richiesto: $haBottoneAccedi');
     if (haBottoneAccedi) {
       // La password è calcolata dalla data di oggi: senza di essa il tap su
-      // "Accedi" viene respinto e la HomeScreen non compare mai.
+      // "Accedi" viene respinto e la HomeScreen non compare mai. Il campo
+      // Password è l'ultimo: sopra c'è quello Utente.
       await tester.enterText(
-        find.byType(TextField),
+        find.byType(TextField).last,
         passwordDelGiorno(DateTime.now()),
       );
       await tester.tap(find.text('Accedi'));

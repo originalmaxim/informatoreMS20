@@ -149,6 +149,12 @@ App Flutter per calendario medico con Riverpod state management. Struttura a lay
   (campo `Disattivata` nell'editor). La fascia resta in tabella, esce dallo
   scheduler, e gli appuntamenti storici che la referenziano continuano a
   risolvere struttura/indirizzo.
+- **`calendario_appuntamenti.annotazioni` è dell'appuntamento, non del medico.**
+  `Medico.annotazioni` resta l'anagrafica del medico. La colonna è nuova: sui
+  database già creati va aggiunta con `scripts/supabase/add_annotazioni.sql`
+  (o con `create_tables.py`, che fa lo stesso `add column if not exists`); senza
+  il **reload dello schema PostgREST** l'upsert della colonna viene rifiutato
+  con "column ... does not exist".
 - **I `proposti` NON sono in tabella**: lo scheduler li genera in memoria ad
   ogni `calendarioProvider` e `CalendarioAppuntamento.esisteSuServer` è false.
   Il loro `id` è un uuid effimero, rigenerato la volta dopo. Da qui due
@@ -172,8 +178,7 @@ App Flutter per calendario medico con Riverpod state management. Struttura a lay
 - I `FutureProvider` osservano `datiVersionProvider`: viene incrementato dal sync dopo un flush
   riuscito (rete di sicurezza, evita di dimenticare l'invalidazione di una dipendenza).
 - `calendarioProvider` è un FutureProvider che richiede `ref.watch(refreshTriggerProvider)` per
-  forzare il refresh dopo operazioni di salvataggio.
-- `salva*Provider` restituiscono `WriteResult`: `synced == false` significa "in coda", non errore.
+  forzare il refresh dopo operazioni di salvataggio.- `salva*Provider` restituiscono `WriteResult`: `synced == false` significa "in coda", non errore.
   La UI mostra "in attesa di connessione" in quel caso; `RejectedWriteException` = rifiuto del
   server da mostrare in rosso.
 - Le schermate che scrivono DEVONO gestire `DataException` (nessun "Salvataggio completato"
@@ -217,7 +222,15 @@ in tabella — un proposto — non accoda nulla),
 `test/presentation/appuntamento_riga_dismiss_test.dart` (regressione: lo swipe
 anima via la card solo se la conferma è positiva),
 `test/presentation/prossimi_appuntamenti_gruppi_test.dart` (regressione: i
-"Saltati" stanno sotto una sola intestazione, i futuri per giorno).
+"Saltati" stanno sotto una sola intestazione, i futuri per giorno),
+`test/presentation/calendario_giorno_lista_test.dart` (regressione: toccare un
+giorno non apre il dialog, la lista usa la riga compatta di Gestisci e il "+"
+apre il nuovo appuntamento sul giorno selezionato),
+`test/presentation/appuntamento_dettaglio_test.dart` (regressione: la finestra
+di dettaglio mostra fascia/medico/zona/distretto; "Annulla appuntamento" chiede
+archivia o sposta, "Effettuato" chiede se prefissare; il vecchio appuntamento
+cambia stato **solo** dopo che la scheda nuova è stata confermata; le
+annotazioni dell'appuntamento si salvano distinte da quelle del medico).
 
 Smoke test end-to-end contro il backend reale (login anonimo, HomeScreen, Pianifica;
 non scrive dati). Solo desktop/mobile: `integration_test` non supporta il web.

@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:informatoreMS20/core/auth/password_giornaliera.dart';
 import 'package:informatoreMS20/presentation/providers/auth_provider.dart';
+import 'package:informatoreMS20/presentation/providers/utente_provider.dart';
 
 /// Schermata di accesso: una password, calcolata dalla data di oggi.
 ///
@@ -26,6 +27,13 @@ class LoginScreen extends ConsumerStatefulWidget {
 
 class _LoginScreenState extends ConsumerState<LoginScreen> {
   final TextEditingController _passwordCtrl = TextEditingController();
+
+  /// Campo utente: non è un'autenticazione, è la chiave con cui si separano le
+  /// preferenze (es. medici per giorno) tra utenti diversi. Parte già
+  /// compilato con l'ultimo utente usato (di default "infomsFS") e resta
+  /// modificabile.
+  late final TextEditingController _utenteCtrl;
+
   bool _loading = false;
 
   /// true dopo un tentativo con password sbagliata: accende l'errore sotto il
@@ -37,8 +45,20 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   bool _oscura = true;
 
   @override
+  void initState() {
+    super.initState();
+    // `read` e non `watch`: il valore serve solo a precompilare il campo, che
+    // poi è dell'utente. Leggerlo in `build` ricreerebbe il testo a ogni
+    // ricostruzione, sovrascrivendo quello digitato.
+    _utenteCtrl = TextEditingController(
+      text: ref.read(utenteCorrenteProvider),
+    );
+  }
+
+  @override
   void dispose() {
     _passwordCtrl.dispose();
+    _utenteCtrl.dispose();
     super.dispose();
   }
 
@@ -51,6 +71,10 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       setState(() => _passwordSbagliata = true);
       return;
     }
+
+    // L'utente è la chiave delle preferenze: si memorizza prima dell'accesso,
+    // così la Home le legge già per l'utente giusto.
+    ref.read(utenteCorrenteProvider.notifier).imposta(_utenteCtrl.text);
 
     setState(() {
       _passwordSbagliata = false;
@@ -133,6 +157,22 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                     ),
               ),
               const SizedBox(height: 40),
+              // Campo utente: chiave delle preferenze, non un'autenticazione.
+              // Precompilato (di default "infomsFS"), modificabile.
+              TextField(
+                controller: _utenteCtrl,
+                autocorrect: false,
+                enableSuggestions: false,
+                textInputAction: TextInputAction.next,
+                decoration: InputDecoration(
+                  labelText: 'Utente',
+                  prefixIcon: const Icon(Icons.person_outline_rounded),
+                  filled: true,
+                  fillColor: Theme.of(context).colorScheme.surface,
+                  border: const OutlineInputBorder(),
+                ),
+              ),
+              const SizedBox(height: 16),
               TextField(
                 controller: _passwordCtrl,
                 obscureText: _oscura,

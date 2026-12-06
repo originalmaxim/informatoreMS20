@@ -170,4 +170,44 @@ void main() {
     expect(find.text('Concordato'), findsOneWidget);
     expect(find.text('Proposto'), findsOneWidget);
   });
+
+  testWidgets('in uno stesso giorno i proposti sono in ordine di orario',
+      (tester) async {
+    tester.view.physicalSize = const Size(420, 1600);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    // Regressione: `calendarioProvider` restituisce i valori di una mappa e i
+    // proposti nascono nell'ordine dei medici, non degli orari. Senza sort i
+    // gruppi per giorno mostravano 11:00 prima di 08:30.
+    await tester.pumpWidget(
+      build([
+        app(
+          id: 'd1',
+          data: DateTime(oggi.year, oggi.month, oggi.day, 11, 0),
+          stato: StatoCalendario.proposto,
+        ),
+        app(
+          id: 'd2',
+          data: DateTime(oggi.year, oggi.month, oggi.day, 8, 30),
+          stato: StatoCalendario.proposto,
+        ),
+        app(
+          id: 'd3',
+          data: DateTime(oggi.year, oggi.month, oggi.day, 9, 45),
+          stato: StatoCalendario.concordato,
+        ),
+      ]),
+    );
+    await tester.pumpAndSettle();
+
+    expect(tester.takeException(), isNull);
+    expect(find.text('Oggi'), findsOneWidget);
+
+    double y(String testo) => tester.getTopLeft(find.text(testo)).dy;
+    expect(y('08:30'), lessThan(y('09:45')),
+        reason: '8:30 deve stare sopra le 9:45');
+    expect(y('09:45'), lessThan(y('11:00')),
+        reason: '9:45 deve stare sopra le 11:00');
+  });
 }

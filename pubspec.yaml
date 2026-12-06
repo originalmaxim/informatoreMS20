@@ -36,6 +36,9 @@ dependencies:
   equatable: ^2.0.0
   connectivity_plus: ^6.0.0
 
+  # Preferenze locali (medici per giorno, utente corrente)
+  shared_preferences: ^2.5.5
+
   # Excel export
   excel: ^2.1.0
   path_provider: ^2.1.0

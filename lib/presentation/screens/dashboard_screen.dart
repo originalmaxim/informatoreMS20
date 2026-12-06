@@ -33,7 +33,7 @@ class DashboardScreen extends ConsumerWidget {
               ),
               const SizedBox(height: 8),
               Text(
-                'Gestisci appuntamenti medici e visualizza statistiche',
+                'Gestione appuntamenti medici',
                 style: Theme.of(context).textTheme.bodyLarge?.copyWith(
                       color: Colors.grey[600],
                     ),

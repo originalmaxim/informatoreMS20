@@ -129,7 +129,22 @@ CREATE_STATEMENTS = [
       "dataCreazione"   text,
       "fasciaNumero"    integer,
       "fasciaOrariaId"  text,
+      "annotazioni"     text,
       {UPDATED_AT_DDL}
+    )
+    """,
+    # ---------------- Configurazioni / preferenze ----------------
+    # Chiave composta (utente, chiave): ogni utente ha le proprie
+    # preferenze, condivisibili tra dispositivi. L'app oggi usa
+    # `SharedPreferences`; questa tabella è pronta per quando servirà
+    # sincronizzarle.
+    f"""
+    create table if not exists public.configurazioni (
+      "utente" text not null,
+      "chiave" text not null,
+      "valore" text not null,
+      {UPDATED_AT_DDL},
+      primary key ("utente", "chiave")
     )
     """,
 ]
@@ -151,6 +166,7 @@ TABLE_NAMES = [
     "medici",
     "fasceOrarie",
     "calendario_appuntamenti",
+    "configurazioni",
 ]
 
 # ---------------------------------------------------------------------------
@@ -286,6 +302,21 @@ def quote_ident(name: str) -> str:
     return '"' + name.replace('"', '""') + '"'
 
 
+def add_column_statements() -> list[str]:
+    """Colonne aggiunte dopo la creazione iniziale, per i database esistenti.
+
+    `create table if not exists` su una tabella già presente è un no-op: non
+    aggiunge nulla. Senza questa lista, un database nato prima di una colonna
+    nuova resterebbe senza, in silenzio, e il primo `upsert` che la contiene
+    verrebbe rifiutato da PostgREST ("column ... does not exist").
+    """
+    return [
+        # Nota libera del singolo appuntamento, distinta da `medici.annotazioni`.
+        'alter table public."calendario_appuntamenti" '
+        'add column if not exists "annotazioni" text',
+    ]
+
+
 def rls_statements() -> list[str]:
     statements: list[str] = []
     for table in TABLE_NAMES:
@@ -383,6 +414,7 @@ def main() -> None:
     statements = (
         DROP_STATEMENTS
         + CREATE_STATEMENTS
+        + add_column_statements()
         + updated_at_statements()
         + fk_index_statements()
         + foreign_key_statements()

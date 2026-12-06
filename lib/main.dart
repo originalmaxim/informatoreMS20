@@ -3,7 +3,9 @@
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:informatoreMS20/core/providers/supabase_provider.dart';
+import 'package:informatoreMS20/data/preferences/preferenze_store.dart';
 import 'package:informatoreMS20/presentation/providers/auth_provider.dart';
 import 'package:informatoreMS20/presentation/providers/sync_provider.dart';
 import 'package:informatoreMS20/presentation/screens/home_screen.dart';
@@ -11,8 +13,25 @@ import 'package:informatoreMS20/presentation/screens/login_screen.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  await Future.delayed(const Duration(milliseconds: 1)); // Per permettere l'inizializzazione
-  runApp(const ProviderScope(child: MyApp()));
+
+  // Preferenze persistite (utente corrente, medici per giorno). Se
+  // `SharedPreferences` non è disponibile si prosegue con lo store in memoria:
+  // l'app funziona, le preferenze non sopravvivono al riavvio.
+  PreferenzeStore preferenze = PreferenzeMemoria();
+  try {
+    preferenze = PreferenzeSharedPreferences(
+      await SharedPreferences.getInstance(),
+    );
+  } catch (_) {
+    // Nessun crash: si resta sul ripiego in memoria.
+  }
+
+  runApp(
+    ProviderScope(
+      overrides: [preferenzeStoreProvider.overrideWithValue(preferenze)],
+      child: const MyApp(),
+    ),
+  );
 }
 
 class MyApp extends ConsumerWidget {

@@ -6,12 +6,13 @@ import 'package:informatoreMS20/core/models/fascia_oraria.dart';
 import 'package:informatoreMS20/core/models/medico.dart';
 import 'package:informatoreMS20/presentation/providers/calendario_provider.dart';
 import 'package:informatoreMS20/presentation/providers/medici_provider.dart';
-import 'package:informatoreMS20/presentation/widgets/date_field.dart';
 import 'package:informatoreMS20/presentation/widgets/nuovo_appuntamento_dialog.dart';
 
-/// Il Calendario apre lo stesso dialog di Gestisci passando `dataIniziale`:
-/// la data del giorno toccato deve essere già compilata e restare
-/// modificabile dal campo "Data".
+/// "Nuovo appuntamento" chiede solo medico e fascia; data, ora e annotazioni si
+/// compilano nella finestra di dettaglio condivisa con Pianifica.
+///
+/// Il Calendario apre lo stesso dialog passando `dataIniziale`: la data del
+/// giorno toccato deve arrivare già compilata nella finestra di dettaglio.
 void main() {
   final medico = Medico(
     id: 'm1',
@@ -41,6 +42,9 @@ void main() {
         ),
         mediciProvider.overrideWith((ref) async => [medico]),
         fasceOrarieMedicoProvider.overrideWith((ref, medicoId) async => [fascia]),
+        // La finestra di dettaglio legge questi due: senza override tenterebbe
+        // di andare sul backend reale dentro un widget test.
+        fasceOrarieProvider.overrideWith((ref) async => [fascia]),
       ],
       child: MaterialApp(
         home: Scaffold(
@@ -52,8 +56,11 @@ void main() {
     );
   }
 
-  testWidgets('la data del giorno arriva già compilata', (tester) async {
-    final giorno = DateTime(2026, 12, 15);
+  /// Apre "Nuovo appuntamento" e sceglie medico e fascia, poi tocca "Avanti".
+  Future<void> apriDettaglio(WidgetTester tester, DateTime giorno) async {
+    tester.view.physicalSize = const Size(500, 1400);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
 
     await tester.pumpWidget(
       build((context, ref) {
@@ -70,47 +77,70 @@ void main() {
 
     await tester.tap(find.text('apri'));
     // Niente `pumpAndSettle`: finché i medici non arrivano c'è la barra di
-    // caricamento, che è un'animazione senza fine e non si assesta mai.
+    // caricamento, che è un'animazione senza fine.
     for (var i = 0; i < 8; i++) {
       await tester.pump(const Duration(milliseconds: 100));
     }
 
     expect(find.text('Nuovo appuntamento'), findsOneWidget);
-    // Il campo Data mostra il giorno scelto, non "Seleziona data".
-    expect(find.text('Seleziona data'), findsNothing);
-    expect(find.byType(DateField), findsOneWidget);
-    // La data formattata all'italiana è quella del giorno passato.
-    expect(find.textContaining('15'), findsWidgets);
-  });
 
-  testWidgets('il campo data è modificabile: si può svuotare', (tester) async {
-    final giorno = DateTime(2026, 12, 15);
-
-    await tester.pumpWidget(
-      build((context, ref) {
-        return ElevatedButton(
-          onPressed: () => mostraNuovoAppuntamentoDialog(
-            context,
-            ref,
-            dataIniziale: giorno,
-          ),
-          child: const Text('apri'),
-        );
-      }),
-    );
-
-    await tester.tap(find.text('apri'));
+    // Sceglie il medico dal selettore.
+    await tester.tap(find.text('Seleziona medico'));
+    for (var i = 0; i < 6; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    await tester.tap(find.text('Dott. Luca Verdi'));
     for (var i = 0; i < 8; i++) {
       await tester.pump(const Duration(milliseconds: 100));
     }
 
-    // Il campo ha la × di svuotamento solo quando la data è compilata.
-    expect(find.byTooltip('Svuota'), findsOneWidget);
-    await tester.tap(find.byTooltip('Svuota'));
-    for (var i = 0; i < 4; i++) {
+    // Sceglie la fascia dalla tendina.
+    await tester.tap(find.byType(DropdownButtonFormField<String>));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('09:00 – 12:00 (principale)').last);
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Avanti'));
+    for (var i = 0; i < 8; i++) {
       await tester.pump(const Duration(milliseconds: 100));
     }
+  }
 
-    expect(find.text('Seleziona data'), findsOneWidget);
+  testWidgets('chiede solo medico e fascia, poi data e ora nel dettaglio',
+      (tester) async {
+    final giorno = DateTime(2026, 12, 15);
+    await apriDettaglio(tester, giorno);
+
+    expect(tester.takeException(), isNull);
+
+    // Siamo nella finestra di dettaglio, non più nel popup di scelta: la
+    // fascia scelta è già risolta e la data del giorno è compilata.
+    expect(find.text('Poliambulatorio Centrale'), findsOneWidget);
+    expect(find.text('Via Marconi 128'), findsOneWidget);
+    expect(find.text('15/12/2026'), findsOneWidget);
+
+    // Un appuntamento nuovo: niente Annulla/Effettuato, solo Conferma.
+    expect(find.text('Conferma'), findsOneWidget);
+    expect(find.text('Annulla appuntamento'), findsNothing);
+    expect(find.text('Effettuato'), findsNothing);
+  });
+
+  testWidgets('la data proposta resta modificabile nella finestra',
+      (tester) async {
+    await apriDettaglio(tester, DateTime(2026, 12, 15));
+
+    // Il campo "Data" della finestra è un InkWell con l'InputDecorator: si
+    // tocca e si apre il date picker. L'etichetta nel picker cambia con la
+    // localizzazione (il test non monta `flutter_localizations`), quindi si
+    // chiude col tasto INDIETRO del sistema invece di cercare "Annulla".
+    await tester.tap(find.text('15/12/2026'));
+    await tester.pumpAndSettle();
+    expect(find.byType(DatePickerDialog), findsOneWidget);
+
+    Navigator.of(
+      tester.element(find.byType(DatePickerDialog)),
+    ).pop();
+    await tester.pumpAndSettle();
+    expect(find.text('15/12/2026'), findsOneWidget);
   });
 }

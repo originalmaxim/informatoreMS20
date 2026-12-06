@@ -3,7 +3,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:informatoreMS20/core/extensions/date_time_extension.dart';
 import 'package:informatoreMS20/core/models/calendario_appuntamento.dart';
 import 'package:informatoreMS20/core/models/medico.dart';
-import 'package:informatoreMS20/data/remote/data_errors.dart';
 import 'package:informatoreMS20/presentation/providers/zone_provider.dart';
 import 'package:informatoreMS20/presentation/providers/zone_selezionate_provider.dart';
 import 'package:informatoreMS20/presentation/providers/calendario_provider.dart';
@@ -13,6 +12,7 @@ import 'package:informatoreMS20/presentation/providers/distretto_provider.dart';
 import 'package:informatoreMS20/presentation/providers/distretti_selezionati_provider.dart';
 import 'package:informatoreMS20/presentation/providers/area_provider.dart';
 import 'package:informatoreMS20/presentation/providers/stati_selezionati_provider.dart';
+import 'package:informatoreMS20/presentation/widgets/appuntamento_dettaglio_dialog.dart';
 import 'package:informatoreMS20/presentation/widgets/appuntamento_riga.dart';
 import 'package:informatoreMS20/presentation/widgets/triple_filter_row.dart';
 import 'package:informatoreMS20/domain/usecases/esporta_appuntamenti_usecase.dart';
@@ -142,8 +142,14 @@ class ProssimiAppuntamentiScreen extends ConsumerWidget {
                 final scaduti = proposti.where((a) => a.isScaduto).toList()
                   ..sort((a, b) => a.data.compareTo(b.data));
                 // I futuri (e gli eventuali conclusi mostrati dal filtro
-                // stato) si raggruppano per giorno.
-                final futuri = proposti.where((a) => !a.isScaduto).toList();
+                // stato) si raggruppano per giorno. Vanno ordinati per data
+                // COMPLETA (giorno + ora) prima di raggruppare: `calendarioProvider`
+                // restituisce i valori di una mappa e i proposti nascono in un
+                // ordine qualsiasi (dipendente dall'ordine dei medici), quindi
+                // senza questo sort le card di uno stesso giorno non sono in
+                // ordine di orario.
+                final futuri = proposti.where((a) => !a.isScaduto).toList()
+                  ..sort((a, b) => a.data.compareTo(b.data));
 
                 if (proposti.isEmpty) {
                   return _emptyState(
@@ -180,13 +186,7 @@ class ProssimiAppuntamentiScreen extends ConsumerWidget {
                     // data sarebbero indistinguibili. Nei gruppi per giorno la
                     // data è già nell'intestazione, quindi sarebbe ripetuta.
                     mostraData: conData,
-                    onTap: () {
-                      if (app.stato == StatoCalendario.proposto) {
-                        _showConfermaDialog(context, app, medico, ref);
-                      } else {
-                        _showActionsDialog(context, app, medico, ref);
-                      }
-                    },
+                    onTap: () => _apriDettaglio(context, app, medico, ref),
                   );
                 }
 
@@ -273,360 +273,32 @@ class ProssimiAppuntamentiScreen extends ConsumerWidget {
     _ => '',
   };
 
-  void _showConfermaDialog(
+  /// Apre la finestra di dettaglio condivisa (vedi
+  /// `widgets/appuntamento_dettaglio_dialog.dart`) e, se l'appuntamento è stato
+  /// salvato, rinfresca il calendario.
+  ///
+  /// Una proposta non è ancora in tabella: si conferma con lo stato
+  /// "confermato" e senza "Annulla appuntamento"/"Effettuato" — su una riga che
+  /// non esiste non avrebbero un prima.
+  Future<void> _apriDettaglio(
     BuildContext context,
     CalendarioAppuntamento app,
     Medico? medico,
     WidgetRef ref,
-  ) {
-    final fasciaMap = ref.read(fasciaByIdProvider);
-    final fascia = app.fasciaOrariaId != null
-        ? fasciaMap[app.fasciaOrariaId]
-        : null;
-    final hasFasciaInfo =
-        (fascia?.struttura != null && fascia!.struttura!.isNotEmpty) ||
-        (fascia?.indirizzo != null && fascia!.indirizzo!.isNotEmpty);
-    final telefono = medico?.telefono?.trim();
-    final hasTelefono = telefono != null && telefono.isNotEmpty;
-
-    showDialog(
-      context: context,
-      builder: (context) {
-        return AlertDialog(
-          title: const Text('Conferma appuntamento'),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text('Vuoi inserire nel calendario questo appuntamento?'),
-              const SizedBox(height: 16),
-              Text(medico?.nomeCompleto ?? 'Medico'),
-              Text(
-                'Data: ${app.soloData.formatItalia()} alle ${app.oraFormattata}',
-              ),
-              if (hasFasciaInfo) ...[
-                if (fascia.struttura != null && fascia.struttura!.isNotEmpty)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 4),
-                    child: Row(
-                      children: [
-                        Icon(
-                          Icons.business_rounded,
-                          size: 14,
-                          color: Colors.grey.shade700,
-                        ),
-                        const SizedBox(width: 4),
-                        Expanded(
-                          child: Text(
-                            fascia.struttura!,
-                            style: TextStyle(
-                              fontSize: 13,
-                              color: Colors.grey.shade800,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                if (fascia.indirizzo != null && fascia.indirizzo!.isNotEmpty)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 2),
-                    child: Row(
-                      children: [
-                        Icon(
-                          Icons.place_rounded,
-                          size: 14,
-                          color: Colors.grey.shade700,
-                        ),
-                        const SizedBox(width: 4),
-                        Expanded(
-                          child: Text(
-                            fascia.indirizzo!,
-                            style: TextStyle(
-                              fontSize: 13,
-                              color: Colors.grey.shade700,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-              ],
-              if (hasTelefono) ...[
-                Padding(
-                  padding: const EdgeInsets.only(top: 2),
-                  child: Row(
-                    children: [
-                      Icon(
-                        Icons.phone_rounded,
-                        size: 14,
-                        color: Colors.grey.shade700,
-                      ),
-                      const SizedBox(width: 4),
-                      Expanded(
-                        child: Text(
-                          telefono,
-                          style: TextStyle(
-                            fontSize: 13,
-                            color: Colors.grey.shade700,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-              const SizedBox(height: 8),
-              const Text('Stato: verrà impostato come "Confermato"'),
-            ],
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: const Text('Annulla'),
-            ),
-            ElevatedButton(
-              onPressed: () async {
-                Navigator.pop(context);
-                try {
-                  final result = await ref.read(salvaAppuntamentoProvider)(
-                    app.copyWith(stato: StatoCalendario.confermato),
-                  );
-                  ref.invalidate(calendarioProvider);
-                  if (!context.mounted) return;
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                      content: Text(
-                        result.synced
-                            ? 'Appuntamento confermato'
-                            : 'Salvato. In attesa di connessione per sincronizzare.',
-                      ),
-                    ),
-                  );
-                } on DataException catch (e) {
-                  if (!context.mounted) return;
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                      content: Text(e.message),
-                      backgroundColor: Theme.of(context).colorScheme.error,
-                    ),
-                  );
-                }
-              },
-              child: const Text('Conferma'),
-            ),
-          ],
-        );
-      },
-    );
-  }
-
-  /// Salva e riporta l'esito reale al chiamante: `synced == false` significa
-  /// "in coda", non un errore.
-  Future<void> _salvaConEsito(
-    BuildContext context,
-    WidgetRef ref,
-    CalendarioAppuntamento app,
   ) async {
-    try {
-      final result = await ref.read(salvaAppuntamentoProvider)(app);
-      ref.invalidate(calendarioProvider);
-      if (!context.mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            result.synced
-                ? 'Salvato'
-                : 'Salvato. In attesa di connessione per sincronizzare.',
-          ),
-        ),
-      );
-    } on DataException catch (e) {
-      if (!context.mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(e.message),
-          backgroundColor: Theme.of(context).colorScheme.error,
-        ),
-      );
-    }
-  }
-
-  void _showActionsDialog(
-    BuildContext context,
-    CalendarioAppuntamento app,
-    Medico? medico,
-    WidgetRef ref,
-  ) {
-    showModalBottomSheet(
-      context: context,
-      builder: (context) {
-        return SafeArea(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              ListTile(
-                leading: const Icon(Icons.check, color: Colors.green),
-                title: const Text('Segna come effettuato'),
-                onTap: () async {
-                  Navigator.pop(context);
-                  await _salvaConEsito(
-                    context,
-                    ref,
-                    app.copyWith(stato: StatoCalendario.fatto),
-                  );
-                },
-              ),
-              ListTile(
-                leading: const Icon(Icons.cancel, color: Colors.red),
-                title: const Text('Segna come annullato'),
-                onTap: () async {
-                  Navigator.pop(context);
-                  await _salvaConEsito(
-                    context,
-                    ref,
-                    app.copyWith(stato: StatoCalendario.annullato),
-                  );
-                },
-              ),
-              ListTile(
-                leading: const Icon(Icons.edit_calendar, color: Colors.orange),
-                title: const Text('Modifica data/orario'),
-                onTap: () {
-                  Navigator.pop(context);
-                  _showEditDialog(context, app, medico, ref);
-                },
-              ),
-            ],
-          ),
-        );
-      },
+    final proposto = app.stato == StatoCalendario.proposto;
+    final confermato = await mostraAppuntamentoDettaglio(
+      context,
+      ref,
+      app: app,
+      medico: medico,
+      statoSuConferma: proposto ? StatoCalendario.confermato : null,
+      mostraAzioniStato: !proposto,
+      messaggioConferma: proposto
+          ? 'Appuntamento confermato'
+          : 'Appuntamento aggiornato',
     );
-  }
-
-  void _showEditDialog(
-    BuildContext context,
-    CalendarioAppuntamento app,
-    Medico? medico,
-    WidgetRef ref,
-  ) {
-    DateTime? selectedDate;
-    TimeOfDay? selectedTime;
-
-    showDialog(
-      context: context,
-      builder: (context) {
-        return StatefulBuilder(
-          builder: (context, setState) {
-            return AlertDialog(
-              title: const Text('Modifica data/orario'),
-              content: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'Data: ${selectedDate?.formatItalia() ?? app.soloData.formatItalia()}',
-                  ),
-                  Text(
-                    'Ora: ${selectedTime?.formatTime() ?? app.oraFormattata}',
-                  ),
-                  const SizedBox(height: 16),
-                  TextButton.icon(
-                    icon: const Icon(Icons.calendar_today),
-                    label: const Text('Seleziona data'),
-                    onPressed: () async {
-                      final picked = await showDatePicker(
-                        context: context,
-                        initialDate: selectedDate ?? app.soloData,
-                        firstDate: DateTime.now(),
-                        lastDate: DateTime.now().add(const Duration(days: 365)),
-                      );
-                      if (picked != null) {
-                        setState(() => selectedDate = picked);
-                      }
-                    },
-                  ),
-                  TextButton.icon(
-                    icon: const Icon(Icons.access_time),
-                    label: const Text('Seleziona ora'),
-                    onPressed: () async {
-                      final time = await showTimePicker(
-                        context: context,
-                        initialTime:
-                            selectedTime ?? TimeOfDay.fromDateTime(app.data),
-                      );
-                      if (time != null) {
-                        setState(() => selectedTime = time);
-                      }
-                    },
-                  ),
-                ],
-              ),
-              actions: [
-                TextButton(
-                  onPressed: () => Navigator.pop(context),
-                  child: const Text('Annulla'),
-                ),
-                TextButton(
-                  onPressed: () async {
-                    final DateTime nuovaData;
-
-                    if (selectedDate != null) {
-                      nuovaData = DateTime(
-                        selectedDate!.year,
-                        selectedDate!.month,
-                        selectedDate!.day,
-                        selectedTime?.hour ?? app.data.hour,
-                        selectedTime?.minute ?? app.data.minute,
-                      );
-                    } else if (selectedTime != null) {
-                      nuovaData = DateTime(
-                        app.data.year,
-                        app.data.month,
-                        app.data.day,
-                        selectedTime!.hour,
-                        selectedTime!.minute,
-                      );
-                    } else {
-                      Navigator.pop(context);
-                      return;
-                    }
-
-                    try {
-                      final result = await ref.read(salvaAppuntamentoProvider)(
-                        app.copyWith(data: nuovaData),
-                      );
-                      ref.invalidate(calendarioProvider);
-                      ref.invalidate(mediciProvider);
-                      if (!context.mounted) return;
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(
-                          content: Text(
-                            result.synced
-                                ? 'Salvato'
-                                : 'Salvato. In attesa di connessione per sincronizzare.',
-                          ),
-                        ),
-                      );
-                    } on DataException catch (e) {
-                      if (!context.mounted) return;
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(
-                          content: Text(e.message),
-                          backgroundColor: Theme.of(context).colorScheme.error,
-                        ),
-                      );
-                    }
-                    if (context.mounted) Navigator.pop(context);
-                  },
-                  child: const Text('Salva'),
-                ),
-              ],
-            );
-          },
-        );
-      },
-    );
+    if (confermato) ref.invalidate(calendarioProvider);
   }
 
   void _showRangeDialog(BuildContext context, WidgetRef ref) {
@@ -715,22 +387,31 @@ class ProssimiAppuntamentiScreen extends ConsumerWidget {
   }
 
   void _showMaxMediciDialog(BuildContext context, WidgetRef ref) {
+    final corrente = ref.read(maxMediciPerGiornoProvider);
     showDialog(
       context: context,
       builder: (context) {
         return AlertDialog(
           title: const Text('Medici per giorno'),
           content: const Text(
-            'Numero massimo di medici che possono essere visitati in un giorno',
+            'Numero massimo di medici che possono essere visitati in un giorno.\n\n'
+            'La scelta resta salvata per questo utente.',
           ),
           actions: [
             for (final n in [4, 6, 8, 10, 12])
               TextButton(
                 onPressed: () {
-                  ref.read(maxMediciPerGiornoProvider.notifier).state = n;
+                  // `imposta` salva la preferenza (per utente): non basta
+                  // cambiare lo stato, andrebbe perso al riavvio.
+                  ref.read(maxMediciPerGiornoProvider.notifier).imposta(n);
                   Navigator.pop(context);
                 },
-                child: Text('$n medici'),
+                child: Text(
+                  '$n medici',
+                  style: n == corrente
+                      ? const TextStyle(fontWeight: FontWeight.bold)
+                      : null,
+                ),
               ),
           ],
         );

@@ -66,6 +66,12 @@ class CalendarioAppuntamento extends Equatable {
   final int? fasciaNumero; // Numero progressivo della fascia oraria scelta (opzionale, backward compat)
   final String? fasciaOrariaId; // Reference alla fascia oraria specifica (opzionale)
 
+  /// Nota libera su **questo** appuntamento (colonna `annotazioni` in tabella).
+  ///
+  /// È distinta dal `Medico.annotazioni`, che è l'anagrafica del medico: qui si
+  /// scrive quello che serve il giorno della visita, senza toccare la scheda
+  /// del medico né gli altri suoi appuntamenti.
+  final String? annotazioni;
   const CalendarioAppuntamento({
     required this.id,
     required this.medicoId,
@@ -75,6 +81,7 @@ class CalendarioAppuntamento extends Equatable {
     this.dataCreazione,
     this.fasciaNumero,
     this.fasciaOrariaId,
+    this.annotazioni,
   });
 
   // Estrae solo la data senza orario
@@ -92,6 +99,7 @@ class CalendarioAppuntamento extends Equatable {
     DateTime? dataCreazione,
     int? fasciaNumero,
     String? fasciaOrariaId,
+    String? annotazioni,
   }) {
     return CalendarioAppuntamento(
       id: id ?? this.id,
@@ -102,6 +110,7 @@ class CalendarioAppuntamento extends Equatable {
       dataCreazione: dataCreazione ?? this.dataCreazione,
       fasciaNumero: fasciaNumero ?? this.fasciaNumero,
       fasciaOrariaId: fasciaOrariaId ?? this.fasciaOrariaId,
+      annotazioni: annotazioni ?? this.annotazioni,
     );
   }
 
@@ -115,6 +124,7 @@ class CalendarioAppuntamento extends Equatable {
       'dataCreazione': dataCreazione?.toIso8601String(),
       'fasciaNumero': fasciaNumero,
       'fasciaOrariaId': fasciaOrariaId,
+      'annotazioni': annotazioni,
     };
   }
 
@@ -130,9 +140,20 @@ class CalendarioAppuntamento extends Equatable {
           : null,
       fasciaNumero: (json['fasciaNumero'] as num?)?.toInt(),
       fasciaOrariaId: json['fasciaOrariaId'] as String?,
+      annotazioni: json['annotazioni'] as String?,
     );
   }
 
   @override
-  List<Object?> get props => [id, medicoId, data, note, stato, dataCreazione, fasciaNumero, fasciaOrariaId];
+  List<Object?> get props => [
+        id,
+        medicoId,
+        data,
+        note,
+        stato,
+        dataCreazione,
+        fasciaNumero,
+        fasciaOrariaId,
+        annotazioni,
+      ];
 }

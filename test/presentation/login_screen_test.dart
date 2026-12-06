@@ -7,6 +7,9 @@ import 'package:informatoreMS20/presentation/screens/login_screen.dart';
 /// Il gate della password calcolata: con la password di oggi si entra (e solo
 /// allora parte l'accesso al backend), con una sbagliata no.
 void main() {
+  /// Il campo Password è l'ultimo TextField: sopra c'è quello Utente.
+  Finder campoPassword() => find.byType(TextField).last;
+
   Widget build({required Future<void> Function(dynamic ref) accedi}) {
     return ProviderScope(
       child: MaterialApp(
@@ -24,9 +27,12 @@ void main() {
     // La regola di calcolo non deve comparire a schermo.
     expect(find.text(passwordDelGiorno(DateTime.now())), findsNothing);
     expect(find.text('Password'), findsOneWidget);
+    // Il campo utente c'è, precompilato (default "infomsFS").
+    expect(find.text('Utente'), findsOneWidget);
+    expect(find.text('infomsFS'), findsOneWidget);
 
     await tester.enterText(
-      find.byType(TextField),
+      campoPassword(),
       passwordDelGiorno(DateTime.now()),
     );
     await tester.tap(find.text('Accedi'));
@@ -41,7 +47,7 @@ void main() {
     await tester.pumpWidget(build(accedi: (_) async => chiamato++));
     await tester.pumpAndSettle();
 
-    await tester.enterText(find.byType(TextField), 'password-sbagliata');
+    await tester.enterText(campoPassword(), 'password-sbagliata');
     await tester.tap(find.text('Accedi'));
     await tester.pumpAndSettle();
 
@@ -55,13 +61,13 @@ void main() {
     await tester.pumpWidget(build(accedi: (_) async {}));
     await tester.pumpAndSettle();
 
-    await tester.enterText(find.byType(TextField), 'sbagliata');
+    await tester.enterText(campoPassword(), 'sbagliata');
     await tester.tap(find.text('Accedi'));
     await tester.pumpAndSettle();
     expect(find.text('Password non valida.'), findsOneWidget);
 
     await tester.enterText(
-      find.byType(TextField),
+      campoPassword(),
       passwordDelGiorno(DateTime.now()),
     );
     await tester.pump();
@@ -73,7 +79,7 @@ void main() {
     await tester.pumpAndSettle();
 
     bool oscurata() =>
-        tester.widget<TextField>(find.byType(TextField)).obscureText;
+        tester.widget<TextField>(campoPassword()).obscureText;
 
     // Di partenza è coperta, con l'occhio (non barrato) a disposizione.
     expect(oscurata(), isTrue);

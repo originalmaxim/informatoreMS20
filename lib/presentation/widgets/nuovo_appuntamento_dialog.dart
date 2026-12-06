@@ -1,41 +1,39 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:uuid/uuid.dart';
 import 'package:informatoreMS20/core/extensions/date_time_extension.dart';
 import 'package:informatoreMS20/core/models/calendario_appuntamento.dart';
 import 'package:informatoreMS20/core/models/fascia_oraria.dart';
 import 'package:informatoreMS20/core/models/medico.dart';
-import 'package:informatoreMS20/data/remote/data_errors.dart';
 import 'package:informatoreMS20/presentation/providers/calendario_provider.dart';
 import 'package:informatoreMS20/presentation/providers/medici_provider.dart';
-import 'package:informatoreMS20/presentation/widgets/date_field.dart';
+import 'package:informatoreMS20/presentation/widgets/appuntamento_dettaglio_dialog.dart';
 
 /// Dialog "Nuovo appuntamento", condiviso tra Gestisci e Calendario.
 ///
-/// In Gestisci si apre dal tasto "+" e parte vuoto. Nel Calendario si apre
-/// toccando un giorno e riceve [dataIniziale], così la data è già compilata sul
-/// giorno scelto ma resta modificabile dal campo "Data".
+/// Chiede solo **medico** e **fascia oraria**: data, ora e annotazioni si
+/// compilano nella finestra di dettaglio condivisa, la stessa che si apre
+/// toccando un appuntamento in Pianifica. Due schermate, un solo modulo — la
+/// finestra si prende lo spazio che serve invece di stare stretto in un
+/// popup.
+///
+/// In Gestisci si apre dal tasto "+". Nel Calendario si apre toccando un
+/// giorno e riceve [dataIniziale], che diventa la data proposta nella finestra
+/// di dettaglio (e resta modificabile lì).
 ///
 /// Ritorna `true` se l'appuntamento è stato salvato. Lo snackbar dell'esito è
-/// mostrato qui, sulla [context] della schermata chiamante: il dialog nel
-/// frattempo è già chiuso.
+/// mostrato sulla [context] della schermata chiamante: il dialog nel frattempo
+/// è già chiuso.
 Future<bool> mostraNuovoAppuntamentoDialog(
   BuildContext context,
   WidgetRef ref, {
   DateTime? dataIniziale,
   String titolo = 'Nuovo appuntamento',
 }) async {
-  final mediciAsync = ref.read(mediciProvider);
-
-  String? selectedMedicoId;
-  String? selectedFasciaId;
-  DateTime? selectedDate = dataIniziale == null
-      ? null
-      : DateTime(dataIniziale.year, dataIniziale.month, dataIniziale.day);
-  TimeOfDay? selectedTime;
   Medico? selectedMedico;
+  String? selectedFasciaId;
 
-  final salvato = await showDialog<bool>(
+  // 1. Solo medico e fascia. Il "Salva" non scrive nulla: apre la finestra.
+  final scelta = await showDialog<bool>(
     context: context,
     builder: (ctx) {
       return StatefulBuilder(
@@ -43,49 +41,54 @@ Future<bool> mostraNuovoAppuntamentoDialog(
           return AlertDialog(
             title: Text(titolo),
             content: ConstrainedBox(
-              constraints: const BoxConstraints(
-                maxWidth: 480,
-                maxHeight: 520,
-              ),
+              constraints: const BoxConstraints(maxWidth: 480, maxHeight: 520),
               child: SingleChildScrollView(
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    // ── Selezione medico
-                    mediciAsync.when(
-                      data: (medici) => _MedicoPicker(
-                        selected: selectedMedico,
-                        medici: medici,
-                        onPick: (m) => setStateDialog(() {
-                          selectedMedico = m;
-                          selectedMedicoId = m.id;
-                          selectedFasciaId = null;
-                        }),
-                        onClear: () => setStateDialog(() {
-                          selectedMedico = null;
-                          selectedMedicoId = null;
-                          selectedFasciaId = null;
-                        }),
-                      ),
-                      loading: () => const LinearProgressIndicator(),
-                      error: (_, _) => const Text('Errore caricamento medici'),
+                    const Text(
+                      'Scegli medico e fascia: data, ora e note si compilano '
+                      'nel dettaglio.',
+                      style: TextStyle(fontSize: 13),
                     ),
-
                     const SizedBox(height: 16),
-
-                    // ── Selezione fascia (obbligatoria)
-                    if (selectedMedicoId != null) ...[
-                      // `Consumer` e non `ref.watch` fuori dal build: dentro
-                      // lo `StatefulBuilder` la sottoscrizione non
-                      // ricostruiva il dialog quando le fasce arrivavano,
-                      // quindi restava la barra di caricamento finché un
-                      // `setStateDialog` (es. la scelta della data) non lo
-                      // forzava. Con il `Consumer` il combo compare da solo.
+                    // `Consumer` e non `ref.read`: i medici possono essere
+                    // ancora in caricamento quando il dialog si apre. Leggendo
+                    // una volta sola resterebbe la barra di caricamento per
+                    // sempre — è successo davvero, e il picker non compariva.
+                    Consumer(
+                      builder: (ctx, consumerRef, _) {
+                        final mediciAsync = consumerRef.watch(mediciProvider);
+                        return mediciAsync.when(
+                          data: (medici) => _MedicoPicker(
+                            selected: selectedMedico,
+                            medici: medici,
+                            onPick: (m) => setStateDialog(() {
+                              selectedMedico = m;
+                              selectedFasciaId = null;
+                            }),
+                            onClear: () => setStateDialog(() {
+                              selectedMedico = null;
+                              selectedFasciaId = null;
+                            }),
+                          ),
+                          loading: () => const LinearProgressIndicator(),
+                          error: (_, _) =>
+                              const Text('Errore caricamento medici'),
+                        );
+                      },
+                    ),
+                    const SizedBox(height: 16),
+                    if (selectedMedico != null) ...[
+                      // `Consumer` e non `ref.watch` fuori dal build: dentro lo
+                      // `StatefulBuilder` la sottoscrizione non ricostruisce il
+                      // dialog quando le fasce arrivano, e la barra di
+                      // caricamento resta lì per sempre.
                       Consumer(
                         builder: (ctx, consumerRef, _) {
                           final fasceAsync = consumerRef.watch(
-                            fasceOrarieMedicoProvider(selectedMedicoId!),
+                            fasceOrarieMedicoProvider(selectedMedico!.id),
                           );
                           return fasceAsync.when(
                             data: (fasce) {
@@ -106,18 +109,12 @@ Future<bool> mostraNuovoAppuntamentoDialog(
                               return DropdownButtonFormField<String>(
                                 // Key legata al medico: cambiando medico il
                                 // campo si ricrea, invece di restare con la
-                                // fascia del medico precedente (il FormField
-                                // tiene il proprio stato e `initialValue`
-                                // vale solo alla creazione).
-                                key: ValueKey(selectedMedicoId),
+                                // fascia del medico precedente.
+                                key: ValueKey(selectedMedico!.id),
                                 initialValue: selectedFasciaId,
                                 isExpanded: true,
                                 // Le voci del menu sono su due righe, ma il
-                                // campo chiuso ha l'altezza di UNA riga:
-                                // senza `selectedItemBuilder` la stessa
-                                // Column viene usata anche lì e trabocca.
-                                // Nel campo si mostra una riga sola, nel
-                                // menu entrambe.
+                                // campo chiuso ha l'altezza di UNA riga.
                                 itemHeight: null,
                                 selectedItemBuilder: (context) => fasce
                                     .map(
@@ -137,7 +134,7 @@ Future<bool> mostraNuovoAppuntamentoDialog(
                                 decoration: const InputDecoration(
                                   labelText: 'Fascia oraria *',
                                   helperText:
-                                      'Obbligatoria: serve per identificare struttura e indirizzo',
+                                      'Serve per struttura, indirizzo e zona',
                                   border: OutlineInputBorder(),
                                   prefixIcon: Icon(Icons.schedule_rounded),
                                 ),
@@ -155,8 +152,7 @@ Future<bool> mostraNuovoAppuntamentoDialog(
                                               style: const TextStyle(
                                                 fontWeight: FontWeight.w600,
                                               ),
-                                              overflow:
-                                                  TextOverflow.ellipsis,
+                                              overflow: TextOverflow.ellipsis,
                                             ),
                                             if ((f.struttura != null &&
                                                     f.struttura!.isNotEmpty) ||
@@ -169,12 +165,10 @@ Future<bool> mostraNuovoAppuntamentoDialog(
                                                 child: Text(
                                                   [
                                                     if (f.struttura != null &&
-                                                        f.struttura!
-                                                            .isNotEmpty)
+                                                        f.struttura!.isNotEmpty)
                                                       f.struttura!,
                                                     if (f.indirizzo != null &&
-                                                        f.indirizzo!
-                                                            .isNotEmpty)
+                                                        f.indirizzo!.isNotEmpty)
                                                       f.indirizzo!,
                                                   ].join(' — '),
                                                   style: TextStyle(
@@ -191,12 +185,8 @@ Future<bool> mostraNuovoAppuntamentoDialog(
                                       ),
                                     )
                                     .toList(),
-                                onChanged: (v) => setStateDialog(
-                                  () => selectedFasciaId = v,
-                                ),
-                                validator: (v) => v == null
-                                    ? 'Seleziona la fascia oraria (struttura/indirizzo)'
-                                    : null,
+                                onChanged: (v) =>
+                                    setStateDialog(() => selectedFasciaId = v),
                               );
                             },
                             loading: () => const Padding(
@@ -207,61 +197,23 @@ Future<bool> mostraNuovoAppuntamentoDialog(
                           );
                         },
                       ),
-                      const SizedBox(height: 16),
                     ],
-
-                    // ── Data
-                    DateField(
-                      label: 'Data',
-                      value: selectedDate,
-                      onPick: (picked) =>
-                          setStateDialog(() => selectedDate = picked),
-                    ),
-
-                    const SizedBox(height: 16),
-
-                    // ── Orario
-                    InkWell(
-                      onTap: () async {
-                        final picked = await showTimePicker(
-                          context: ctx,
-                          initialTime: selectedTime ??
-                              const TimeOfDay(hour: 9, minute: 0),
-                        );
-                        if (picked != null) {
-                          setStateDialog(() => selectedTime = picked);
-                        }
-                      },
-                      borderRadius: BorderRadius.circular(8),
-                      child: InputDecorator(
-                        decoration: const InputDecoration(
-                          labelText: 'Orario',
-                          border: OutlineInputBorder(),
-                          prefixIcon: Icon(Icons.access_time_rounded),
-                        ),
-                        child: Text(
-                          selectedTime?.formatTime() ?? 'Seleziona',
-                        ),
-                      ),
-                    ),
                   ],
                 ),
               ),
             ),
             actions: [
               TextButton(
-                onPressed: () => Navigator.pop(ctx),
+                onPressed: () => Navigator.pop(ctx, false),
                 child: const Text('Annulla'),
               ),
               FilledButton.icon(
-                icon: const Icon(Icons.check_rounded),
-                label: const Text('Salva'),
-                onPressed: () async {
-                  if (selectedMedico == null || selectedDate == null) {
+                icon: const Icon(Icons.arrow_forward_rounded),
+                label: const Text('Avanti'),
+                onPressed: () {
+                  if (selectedMedico == null) {
                     ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(
-                        content: Text('Seleziona medico e data'),
-                      ),
+                      const SnackBar(content: Text('Seleziona il medico')),
                     );
                     return;
                   }
@@ -269,73 +221,14 @@ Future<bool> mostraNuovoAppuntamentoDialog(
                     ScaffoldMessenger.of(context).showSnackBar(
                       const SnackBar(
                         content: Text(
-                          'Seleziona la fascia oraria: è obbligatoria per identificare struttura e indirizzo',
+                          'Seleziona la fascia oraria: serve per struttura, '
+                          'indirizzo e zona',
                         ),
                       ),
                     );
                     return;
                   }
-                  final dateTime = DateTime(
-                    selectedDate!.year,
-                    selectedDate!.month,
-                    selectedDate!.day,
-                    selectedTime?.hour ?? 9,
-                    selectedTime?.minute ?? 0,
-                  );
-                  // Recupero la fascia selezionata per derivare anche il numero progressivo (backward compat)
-                  final fasceMedico =
-                      ref
-                          .read(fasceOrarieMedicoProvider(selectedMedico!.id))
-                          .valueOrNull ??
-                      [];
-                  final fasciaSelezionata = fasceMedico.firstWhere(
-                    (f) => f.id == selectedFasciaId,
-                    orElse: () => fasceMedico.isNotEmpty
-                        ? fasceMedico.first
-                        : const FasciaOraria(
-                            idMedico: '',
-                            nr: 0,
-                            minutiInizio: 0,
-                            minutiFine: 0,
-                            distrettoId: 0,
-                            zonaId: '',
-                          ),
-                  );
-                  try {
-                    final result = await ref.read(salvaAppuntamentoProvider)(
-                      CalendarioAppuntamento(
-                        id: const Uuid().v4(),
-                        medicoId: selectedMedico!.id,
-                        data: dateTime,
-                        stato: StatoCalendario.concordato,
-                        dataCreazione: DateTime.now(),
-                        fasciaOrariaId:
-                            selectedFasciaId, // <-- ID della fascia salvato
-                        fasciaNumero: fasciaSelezionata
-                            .nr, // sempre `nr` (0 = principale)
-                      ),
-                    );
-                    if (!ctx.mounted) return;
-                    Navigator.pop(ctx, true);
-                    if (!context.mounted) return;
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(
-                        content: Text(
-                          result.synced
-                              ? 'Appuntamento aggiunto'
-                              : 'Appuntamento salvato. In attesa di connessione per sincronizzare.',
-                        ),
-                      ),
-                    );
-                  } on DataException catch (e) {
-                    if (!ctx.mounted) return;
-                    ScaffoldMessenger.of(ctx).showSnackBar(
-                      SnackBar(
-                        content: Text(e.message),
-                        backgroundColor: Theme.of(ctx).colorScheme.error,
-                      ),
-                    );
-                  }
+                  Navigator.pop(ctx, true);
                 },
               ),
             ],
@@ -345,7 +238,62 @@ Future<bool> mostraNuovoAppuntamentoDialog(
     },
   );
 
-  return salvato == true;
+  if (scelta != true || selectedMedico == null || selectedFasciaId == null) {
+    return false;
+  }
+
+  // 2. La fascia scelta: l'id non basta, servono `nr` (0 = principale), che le
+  //    altre schermate leggono come numero progressivo, e la fascia stessa per
+  //    sostituire i dati nel dettaglio.
+  final fasceMedico =
+      ref.read(fasceOrarieMedicoProvider(selectedMedico!.id)).valueOrNull ??
+      const <FasciaOraria>[];
+  final fasciaSelezionata = fasceMedico
+      .where((f) => f.id == selectedFasciaId)
+      .firstOrNull;
+  // `mounted`: il dialog è stato chiuso mentre si leggevano le fasce, quindi
+  // il context della schermata può essere smontato.
+  if (!context.mounted) return false;
+  if (fasciaSelezionata == null) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text('Fascia oraria non più disponibile: riprova.'),
+      ),
+    );
+    return false;
+  }
+
+  // 3. Finestra di dettaglio: data (quella del giorno toccato, se c'è), ora,
+  //    annotazioni. Gli appuntamenti creati qui nascono concordati al primo
+  //    salvataggio: "Annulla appuntamento"/"Effettuato" non hanno senso su una
+  //    riga che non esiste ancora.
+  final giorno = dataIniziale ?? DateTime.now().add(const Duration(days: 1));
+  // Copia locale non-null: `selectedMedico` è assegnata dentro la closure del
+  // dialog, quindi Dart non può promuoverla a non-null.
+  final medico = selectedMedico!;
+  final bozza = CalendarioAppuntamento(
+    // Id vuoto: viene generato al salvataggio, così una finestra annullata non
+    // consuma un uuid e non può lasciare righe orfane.
+    id: '',
+    medicoId: medico.id,
+    data: DateTime(giorno.year, giorno.month, giorno.day, 9, 0),
+    stato: StatoCalendario.concordato,
+    fasciaNumero: fasciaSelezionata.nr,
+    fasciaOrariaId: selectedFasciaId,
+  );
+
+  final salvato = await mostraAppuntamentoDettaglio(
+    context,
+    ref,
+    app: bozza,
+    medico: medico,
+    statoSuConferma: StatoCalendario.concordato,
+    mostraAzioniStato: false,
+    nuovo: true,
+    messaggioConferma: 'Appuntamento aggiunto',
+  );
+  if (salvato) ref.invalidate(calendarioProvider);
+  return salvato;
 }
 
 class _MedicoPicker extends StatefulWidget {

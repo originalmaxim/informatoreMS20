@@ -5,12 +5,20 @@ import 'package:informatoreMS20/core/models/medico.dart';
 import 'package:informatoreMS20/data/repositories/calendario_repository.dart';
 import 'package:informatoreMS20/data/repositories/remote/supabase_calendario_repository.dart';
 import 'package:informatoreMS20/domain/scheduler/calendar_scheduler.dart';
+import 'package:informatoreMS20/presentation/providers/preferenze_provider.dart'
+    show maxMediciPerGiornoProvider;
 import 'package:informatoreMS20/presentation/providers/sync_provider.dart';
 import 'package:informatoreMS20/presentation/providers/zone_selezionate_provider.dart';
 
 // Import del provider medici
 import 'package:informatoreMS20/presentation/providers/medici_provider.dart'
     show mediciProvider, fasceOrarieProvider;
+
+// La definizione di maxMediciPerGiornoProvider vive nel file delle preferenze
+// (il valore è persistito per utente); qui è riesportata per i chiamanti che
+// la importavano da questo file.
+export 'package:informatoreMS20/presentation/providers/preferenze_provider.dart'
+    show maxMediciPerGiornoProvider;
 
 /// Provider per forzare il refresh del calendario
 final refreshTriggerProvider = StateProvider<int>((ref) => 0);
@@ -28,12 +36,9 @@ final calendarioRangeProvider =
 );
 
 /// Provider per il numero massimo di medici per giorno.
-final maxMediciPerGiornoProvider = StateProvider<int>((ref) => 8);
-
-class MaxMediciNotifier extends StateNotifier<int> {
-  MaxMediciNotifier() : super(8);
-  void setMax(int value) => state = value;
-}
+///
+/// La definizione vive in `preferenze_provider.dart` perché il valore è
+/// persistito per utente; qui è solo riesportata (vedi in cima al file).
 
 class CalendarioRangeNotifier extends StateNotifier<(DateTime start, DateTime end)> {
   CalendarioRangeNotifier()
