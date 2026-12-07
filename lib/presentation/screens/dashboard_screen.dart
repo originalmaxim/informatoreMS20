@@ -73,10 +73,13 @@ class DashboardScreen extends ConsumerWidget {
           data: (medici) => fasceAsync.when(
             data: (fasce) => zoneAsync.when(
               data: (zone) {
-                // Medici attivi: hanno almeno una fascia con deleted=false e isFittizia=false
+                // Medici attivi: non disattivati e con almeno una fascia
+                // attiva (deleted=false e isFittizia=false).
                 final fasceAttive = fasce.where((f) => !f.deleted && !f.isFittizia).toList();
                 final medicoIdsConFasciaAttiva = fasceAttive.map((f) => f.idMedico).toSet();
-                final mediciAttivi = medici.where((m) => medicoIdsConFasciaAttiva.contains(m.id)).length;
+                final mediciAttivi = medici
+                    .where((m) => !m.disattivato && medicoIdsConFasciaAttiva.contains(m.id))
+                    .length;
 
                 // Zone attive: zone collegate alle sole fascie attive
                 final zoneIdsAttive = fasceAttive.map((f) => f.zonaId).toSet();
@@ -217,10 +220,13 @@ class DashboardScreen extends ConsumerWidget {
         return mediciAsync.when(
           data: (medici) => fasceAsync.when(
             data: (fasce) {
-              // Medici attivi: hanno almeno una fascia con deleted=false e isFittizia=false
+              // Medici attivi: non disattivati e con almeno una fascia attiva
+              // (deleted=false e isFittizia=false).
               final fasceAttive = fasce.where((f) => !f.deleted && !f.isFittizia).toList();
               final medicoIdsConFasciaAttiva = fasceAttive.map((f) => f.idMedico).toSet();
-              final mediciAttivi = medici.where((m) => medicoIdsConFasciaAttiva.contains(m.id)).length;
+              final mediciAttivi = medici
+                  .where((m) => !m.disattivato && medicoIdsConFasciaAttiva.contains(m.id))
+                  .length;
 
               // Calcolo appuntamenti previsti: (365 / 45) intero * medici attivi
               final appuntamentiPrevisti = (365 ~/ 45) * mediciAttivi;

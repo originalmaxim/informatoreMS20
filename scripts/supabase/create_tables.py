@@ -90,6 +90,7 @@ CREATE_STATEMENTS = [
       "annotazioni"               text,
       "telefono"                  text,
       "prodotti"                  text,
+      "disattivato"               boolean not null default false,
       {UPDATED_AT_DDL}
     )
     """,
@@ -328,6 +329,10 @@ def add_column_statements() -> list[str]:
         # Nota libera del singolo appuntamento, distinta da `medici.annotazioni`.
         'alter table public."calendario_appuntamenti" '
         'add column if not exists "annotazioni" text',
+        # Medico spento: non si propone in Pianifica e non si può selezionare
+        # per un nuovo appuntamento. Distinto da `fasceOrarie.isFittizia`.
+        'alter table public."medici" '
+        'add column if not exists "disattivato" boolean not null default false',
     ]
 
 

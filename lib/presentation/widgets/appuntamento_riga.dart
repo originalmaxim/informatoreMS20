@@ -30,6 +30,7 @@ class AppuntamentoRigaCompatta extends StatelessWidget {
     this.fascia,
     this.distretto,
     this.mostraData = false,
+    this.azioneFiltro,
     required this.onTap,
     this.onDismiss,
   });
@@ -42,6 +43,13 @@ class AppuntamentoRigaCompatta extends StatelessWidget {
 
   /// Riga della data (gg/mm) sopra l'orario nel blocco a sinistra.
   final bool mostraData;
+
+  /// Pulsante-azione in basso a destra nella card (Pianifica: apre il filtro
+  /// per distretto/zona/area partendo da questo medico).
+  ///
+  /// Sta dentro la card ma fuori dall'`InkWell` principale: toccare l'azione
+  /// non deve aprire la finestra di dettaglio.
+  final Widget? azioneFiltro;
 
   final VoidCallback onTap;
 
@@ -97,6 +105,10 @@ class AppuntamentoRigaCompatta extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.center,
+            // Altezza dettata dal contenuto anche quando c'è un'azione a
+            // destra: dentro una lista la Row sarebbe altrimenti tirata
+            // all'altezza disponibile.
+            mainAxisSize: MainAxisSize.min,
             children: [
               // Blocco orario (ed eventualmente data) a sinistra, tinto del
               // colore dello stato.
@@ -219,6 +231,17 @@ class AppuntamentoRigaCompatta extends StatelessWidget {
                   ],
                 ),
               ),
+
+              // Azione in basso a destra: fila sulla stessa riga del contenuto
+              // ma si allinea in basso, così resta un tocco separato dal
+              // resto della card. `heightFactor: 1` evita che l'Align si
+              // allarghi a tutta l'altezza disponibile (gonfierebbe la card).
+              if (azioneFiltro != null)
+                Align(
+                  alignment: Alignment.bottomRight,
+                  heightFactor: 1,
+                  child: azioneFiltro,
+                ),
             ],
           ),
         ),

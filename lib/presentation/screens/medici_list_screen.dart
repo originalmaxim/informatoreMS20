@@ -5,8 +5,7 @@ import 'package:informatoreMS20/core/extensions/specializzazione_extension.dart'
 import 'package:informatoreMS20/core/models/distretto.dart';
 import 'package:informatoreMS20/core/models/medico.dart';
 import 'package:informatoreMS20/core/models/zona.dart';
-import 'package:informatoreMS20/presentation/providers/calendario_provider.dart';
-import 'package:informatoreMS20/presentation/providers/distretto_provider.dart';
+import 'package:informatoreMS20/presentation/providers/calendario_provider.dart';import 'package:informatoreMS20/presentation/providers/distretto_provider.dart';
 import 'package:informatoreMS20/presentation/providers/distretti_selezionati_provider.dart';
 import 'package:informatoreMS20/presentation/providers/medici_provider.dart';
 import 'package:informatoreMS20/presentation/providers/specializzazione_provider.dart';
@@ -19,6 +18,13 @@ import 'medico_edit_screen.dart';
 enum OrdinamentoMedico { alfabetico, prossimaVisita, distretto }
 
 final ordinamentoMedicoProvider = StateProvider<OrdinamentoMedico>((ref) => OrdinamentoMedico.alfabetico);
+
+/// true = nell'elenco Medici si vedono anche i medici disattivati.
+///
+/// Di base sono nascosti: la scheda Medici è l'unico posto dove si possono
+/// vedere e modificare, e serve un gesto esplicito per farlo. Il flag è un
+/// provider (non `setState`) così resta com'è passando tra le schermate.
+final mostraMediciDisattivatiProvider = StateProvider<bool>((ref) => false);
 
 class MediciListScreen extends ConsumerStatefulWidget {
   const MediciListScreen({super.key});
@@ -41,6 +47,7 @@ class _MediciListScreenState extends ConsumerState<MediciListScreen> {
   Widget build(BuildContext context) {
     final mediciAsync = ref.watch(mediciProvider);
     final ordinamento = ref.watch(ordinamentoMedicoProvider);
+    final mostraDisattivati = ref.watch(mostraMediciDisattivatiProvider);
     // Mappe memoizzate: calcolate una volta per render, condivise
     // tra ricerca, ordinamento, filtro e costruzione dei tile.
     final zonaPerMedico = ref.watch(zonaPerMedicoProvider);
@@ -72,6 +79,19 @@ class _MediciListScreenState extends ConsumerState<MediciListScreen> {
                 child: Text('Per distretto'),
               ),
             ],
+          ),
+          IconButton(
+            icon: Icon(
+              mostraDisattivati
+                  ? Icons.visibility_off
+                  : Icons.visibility_off_outlined,
+            ),
+            tooltip: mostraDisattivati
+                ? 'Nascondi i medici disattivati'
+                : 'Mostra anche i medici disattivati',
+            onPressed: () => ref
+                .read(mostraMediciDisattivatiProvider.notifier)
+                .update((v) => !v),
           ),
           IconButton(
             icon: const Icon(Icons.add),
@@ -171,11 +191,18 @@ class _MediciListScreenState extends ConsumerState<MediciListScreen> {
     final distrettiSelezionati = ref.watch(distrettiSelezionatiProvider);
     final zoneSelezionate = ref.watch(zoneSelezionateProvider);
     final areeSelezionate = ref.watch(areeSelezionateProvider);
+    final mostraDisattivati = ref.watch(mostraMediciDisattivatiProvider);
     final fasciaPrincipaleMap = ref.watch(fasciaPrincipaleProvider);
     final zoneMap = ref.watch(zonaByIdProvider);
     final areaById = ref.watch(areaByIdProvider);
 
     Iterable<Medico> result = medici;
+
+    // Di base solo gli attivi: qui, in questa scheda, i disattivati si vedono
+    // e si modificano solo su richiesta esplicita.
+    if (!mostraDisattivati) {
+      result = result.where((m) => !m.disattivato);
+    }
 
     // Filtro per distretti (usa la mappa O(1))
     if (distrettiSelezionati.isNotEmpty) {
@@ -263,6 +290,7 @@ class _MediciListScreenState extends ConsumerState<MediciListScreen> {
     final distrettiSelezionati = ref.watch(distrettiSelezionatiProvider);
     final zoneSelezionate = ref.watch(zoneSelezionateProvider);
     final areeSelezionate = ref.watch(areeSelezionateProvider);
+    final mostraDisattivati = ref.watch(mostraMediciDisattivatiProvider);
 
     final bool hasFiltri = distrettiSelezionati.isNotEmpty ||
         zoneSelezionate.isNotEmpty ||
@@ -285,6 +313,24 @@ class _MediciListScreenState extends ConsumerState<MediciListScreen> {
                   color: Colors.grey.shade500,
                 ),
           ),
+          // Ci sono solo medici disattivati, nascosti dall'elenco: dirlo, e
+          // offrire il modo di vederli. Senza questo il messaggio sembrerebbe
+          // "non esiste nessun medico" con la tabella piena.
+          if (!mostraDisattivati && !hasFiltri) ...[
+            const SizedBox(height: 4),
+            Text(
+              'Alcuni medici disattivati sono nascosti.',
+              style: TextStyle(color: Colors.grey.shade500, fontSize: 13),
+            ),
+            const SizedBox(height: 12),
+            TextButton.icon(
+              onPressed: () => ref
+                  .read(mostraMediciDisattivatiProvider.notifier)
+                  .state = true,
+              icon: const Icon(Icons.visibility_off_outlined),
+              label: const Text('Mostra anche i disattivati'),
+            ),
+          ],
           if (hasFiltri) ...[
             const SizedBox(height: 4),
             Text(
@@ -320,39 +366,90 @@ class _MediciListScreenState extends ConsumerState<MediciListScreen> {
     final specializzazioniMap = ref.read(specializzazioneByIdProvider);
     final specializzazione = specializzazioniMap[medico.specializzazioneId];
     final prossimaVisita = ref.read(prossimaVisitaPerMedicoProvider(medico.id));
+    final ultimaVisita = ref.watch(ultimeVisiteProvider)[medico.id];
     final fasciaPrincipale = ref.read(fasciaPrincipaleProvider)[medico.id];
     final zona = fasciaPrincipale != null ? zoneMap[fasciaPrincipale.zonaId] : null;
     final distretto = fasciaPrincipale != null
         ? distrettoMap[fasciaPrincipale.distrettoId]
         : null;
 
+    // Distretto e zona su una riga, con etichette fisse: la specializzazione
+    // non si scrive (la dice già l'icona accanto al nome).
+    final rigaSecondaria = [
+      'Distr. ${distretto?.nome ?? '—'}',
+      'Zona ${zona?.nome ?? '—'}',
+    ].join('  ·  ');
+
     return Card(
       margin: const EdgeInsets.only(bottom: 12),
       child: ListTile(
         leading: CircleAvatar(
-          backgroundColor: Theme.of(context).colorScheme.primaryContainer,
+          backgroundColor: medico.disattivato
+              ? Colors.grey.shade300
+              : Theme.of(context).colorScheme.primaryContainer,
           child: Icon(
             specializzazione?.iconaSpecializzazione ?? Icons.local_hospital,
-            color: Theme.of(context).colorScheme.onPrimaryContainer,
+            // Anche l'icona va in grigio: il nome da solo bastava, ma con
+            // l'immagine colorata il tile spento non si riconosceva.
+            color: medico.disattivato
+                ? Colors.grey.shade600
+                : Theme.of(context).colorScheme.onPrimaryContainer,
           ),
         ),
         title: Text(
           medico.nomeCompleto,
-          style: const TextStyle(fontWeight: FontWeight.w600),
+          style: TextStyle(
+            fontWeight: FontWeight.w600,
+            // Un medico spento resta leggibile ma si riconosce a colpo
+            // d'occhio nell'elenco.
+            color: medico.disattivato ? Colors.grey.shade600 : null,
+          ),
         ),
         subtitle: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(specializzazione?.nome ?? 'Specializzazione sconosciuta'),
-            Text('Distretto: ${distretto?.nome ?? 'Sconosciuto'}'),
-            Text('Zona: ${zona?.nome ?? 'Sconosciuta'}'),
-            if (fasciaPrincipale?.struttura != null && fasciaPrincipale!.struttura!.isNotEmpty)
-              Text('Struttura: ${fasciaPrincipale.struttura}'),
-            if (prossimaVisita != null)
-              Text('Prossima visita: ${prossimaVisita.formatItalia()}'),
+            if (medico.disattivato)
+              Text(
+                'Disattivato',
+                style: TextStyle(
+                  color: Colors.grey.shade700,
+                  fontWeight: FontWeight.w600,
+                  fontSize: 12,
+                ),
+              ),
+            // Specializzazione, distretto e zona su UNA riga sola: erano tre
+            // righe, una per dato, per un'informazione che si legge in un
+            // colpo d'occhio. La struttura resta solo se presente (è
+            // facoltativa e già non tutta la scheda la usa).
+            Text(
+              rigaSecondaria,
+              style: TextStyle(fontSize: 12, color: Colors.grey.shade700),
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+            ),
+            if (fasciaPrincipale?.struttura != null &&
+                fasciaPrincipale!.struttura!.isNotEmpty)
+              Text(
+                'Struttura: ${fasciaPrincipale.struttura}',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            // Prossima e ultima visita sempre presenti, con la stessa forma:
+            // "Ultima Visita : gg/mm/aaaa   Prossima : gg/mm/aaaa". Una casella
+            // vuota significa "nessuna visita" (per la prossima: nessun
+            // concordato/confermato futuro), non "dato mancante".
+            Text(
+              [
+                'Ultima Visita : ${ultimaVisita?.formatItalia() ?? '__/__/____'}',
+                'Prossima : ${prossimaVisita?.formatItalia() ?? '__/__/____'}',
+              ].join('   '),
+              style: const TextStyle(fontSize: 12, color: Colors.grey),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
           ],
         ),
-        trailing: const Icon(Icons.chevron_right),
+        // Niente freccia: il tile è già un tocco per aprire la scheda.
         onTap: () {
           Navigator.of(context).push(
             MaterialPageRoute(

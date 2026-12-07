@@ -33,6 +33,22 @@ class _MedicoEditScreenState extends ConsumerState<MedicoEditScreen> {
   late String? _selectedSpecializzazioneId;
   late List<FasciaOraria> _fasce;
 
+  /// Ultima lista ricevuta dal provider e già applicata a [_fasce].
+  ///
+  /// Serve a riconoscere un **nuovo** dato (rifetch dopo un salvataggio, o
+  /// realtime da un altro dispositivo) senza rieseguire `setState` a ogni
+  /// build: il provider restituisce una lista nuova a ogni lettura, quindi
+  /// l'identità dell'istanza distingue i due casi.
+  List<FasciaOraria>? _fasceDalProvider;
+
+  /// true quando l'utente ha modificato le fasce in questa schermata e non ha
+  /// ancora salvato: da quel momento un refetch non deve sovrascrivere.
+  bool _modificheLocali = false;
+
+  /// Stato dello switch "Medico disattivato". Letto una volta in `initState`
+  /// e poi pilotato dal form: fa parte dell'anagrafica salvata con `_salva`.
+  late bool _disattivato;
+
   @override
   void initState() {
     super.initState();
@@ -43,6 +59,7 @@ class _MedicoEditScreenState extends ConsumerState<MedicoEditScreen> {
     _telefonoCtrl = TextEditingController(text: m?.telefono ?? '');
     _prodottiCtrl = TextEditingController(text: m?.prodotti ?? '');
     _selectedSpecializzazioneId = m?.specializzazioneId;
+    _disattivato = m?.disattivato ?? false;
     _fasce = []; // Verranno caricate nel build
   }
 
@@ -67,15 +84,34 @@ class _MedicoEditScreenState extends ConsumerState<MedicoEditScreen> {
         ? ref.watch(fasceOrarieMedicoProvider(medicoId))
         : const AsyncData(<FasciaOraria>[]);
 
-    // Aggiorna _fasce quando i dati arrivano (con post frame callback per evitare setState durante build)
-    if (fasceAsync.hasValue && _fasce.isEmpty) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) {
-          setState(() {
-            _fasce = List<FasciaOraria>.from(fasceAsync.value!);
-          });
-        }
-      });
+    // Aggiorna _fasce quando il provider consegna dati **nuovi**.
+    //
+    // Prima la lista veniva seminata una volta sola, quando `_fasce` era
+    // vuota. Dopo un salvataggio il provider viene invalidato ma continua a
+    // esporre il valore precedente (`AsyncLoading` con `hasValue == true`)
+    // finché la rilettura non finisce: riaprendo la scheda in quella finestra
+    // la schermata copiava il valore vecchio e, una volta arrivato quello
+    // nuovo, non lo applicava più. La modifica sembrava sparita e ricompariva
+    // solo salvando una seconda volta.
+    //
+    // Ora si applica ogni consegna conclusa (anche se `_fasce` è già piena),
+    // saltando solo i dati già applicati (`_fasceDalProvider`): durante la
+    // rilettura il provider espone ancora l'istantanea precedente, che si
+    // mostra per non svuotare la lista, e appena arriva il nuovo dato la
+    // schermata lo applica. Se l'utente ha modifiche non salvate, la consegna
+    // del server NON le sovrascrive: le sue modifiche vincono.
+    if (fasceAsync.hasValue && !identical(fasceAsync.value, _fasceDalProvider)) {
+      final nuove = fasceAsync.value!;
+      _fasceDalProvider = nuove;
+      if (!_modificheLocali) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted && !_modificheLocali) {
+            setState(() {
+              _fasce = List<FasciaOraria>.from(nuove);
+            });
+          }
+        });
+      }
     }
 
     // Debug: log errori
@@ -158,10 +194,35 @@ class _MedicoEditScreenState extends ConsumerState<MedicoEditScreen> {
               error: (_, __) => const SizedBox.shrink(),
             ),
             const SizedBox(height: 16),
-            TextFormField(
-              controller: _periodicitaCtrl,
-              decoration: const InputDecoration(labelText: 'Periodicità (giorni)'),
-              keyboardType: TextInputType.number,
+            // Periodicità e switch sulla stessa riga: due controlli brevi, due
+            // righe intere sarebbero spazio sprecato in verticale.
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                Expanded(
+                  child: TextFormField(
+                    controller: _periodicitaCtrl,
+                    decoration: const InputDecoration(
+                      labelText: 'Periodicità (giorni)',
+                      isDense: true,
+                    ),
+                    keyboardType: TextInputType.number,
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Flexible(
+                  child: SwitchListTile(
+                    contentPadding: const EdgeInsets.only(left: 4),
+                    dense: true,
+                    title: const Text(
+                      'Medico disattivato',
+                      style: TextStyle(fontSize: 13),
+                    ),
+                    value: _disattivato,
+                    onChanged: (v) => setState(() => _disattivato = v),
+                  ),
+                ),
+              ],
             ),
             const SizedBox(height: 16),
             TextFormField(
@@ -205,6 +266,14 @@ class _MedicoEditScreenState extends ConsumerState<MedicoEditScreen> {
       ),
     );
   }
+
+  /// Switch "Medico disattivato", in linea con la periodicità (vedi `build`).
+  ///
+  /// Distinto dallo switch "Disattivata" delle singole fasce (isFittizia):
+  /// quello rende una fascia non proponibile in Pianifica ma la lascia usare
+  /// per un appuntamento manuale; questo toglie il medico dalla
+  /// pianificazione e dalle selezioni di un nuovo appuntamento. Gli
+  /// appuntamenti già esistenti restano visibili.
 
   Widget _buildFasceSection(AsyncValue<List<Distretto>> distrettiAsync) {
     return Column(
@@ -345,7 +414,10 @@ class _MedicoEditScreenState extends ConsumerState<MedicoEditScreen> {
                         // si usa il flag "disattivata" (isFittizia).
                         await ref.read(eliminaFasciaOrariaProvider)(fasciaId);
                         if (mounted) {
-                          setState(() => _fasce.removeAt(index));
+                          setState(() {
+                            _fasce.removeAt(index);
+                            _modificheLocali = true;
+                          });
                         }
                       } on DataException catch (e) {
                         if (!mounted) return;
@@ -505,6 +577,7 @@ class _MedicoEditScreenState extends ConsumerState<MedicoEditScreen> {
           tempoVisitaMinuti: dettagliFascia['tempoVisitaMinuti'] as int?,
           idArea: dettagliFascia['idArea'] as String?,
         ));
+        _modificheLocali = true;
       });
     }
   }
@@ -1036,6 +1109,7 @@ class _MedicoEditScreenState extends ConsumerState<MedicoEditScreen> {
           giorniSettimana: result['giorniSettimana'] as List<GiornoSettimana>?,
           isFittizia: result['isFittizia'] as bool? ?? false,
         );
+        _modificheLocali = true;
       });
     }
   }
@@ -1058,6 +1132,7 @@ class _MedicoEditScreenState extends ConsumerState<MedicoEditScreen> {
       annotazioni: _annotazioniCtrl.text.isNotEmpty ? _annotazioniCtrl.text : null,
       telefono: _telefonoCtrl.text.isNotEmpty ? _telefonoCtrl.text : null,
       prodotti: _prodottiCtrl.text.isNotEmpty ? _prodottiCtrl.text : null,
+      disattivato: _disattivato,
     );
 
     // `synced == false` significa che il medico è in coda ma non ancora
@@ -1086,8 +1161,28 @@ class _MedicoEditScreenState extends ConsumerState<MedicoEditScreen> {
       return;
     }
 
-    // Invalida il provider specifico del medico per ricaricare le fasce
+    // Le modifiche locali sono state scritte: da qui in poi una consegna del
+    // server può (e deve) tornare a pilotare la lista.
+    _modificheLocali = false;
+
+    // Rilegge le fasce PRIMA di chiudere la schermata.
+    //
+    // `invalidate` da solo non basta: marca il provider da rileggere ma
+    // continua a restituire l'istantanea precedente finché la rete non
+    // risponde. Chiudendo subito, chi riapre la scheda nei millisecondi
+    // successivi trovava il valore vecchio e lo copiava in `_fasce`, dove
+    // restava: la modifica sembrava persa finché non si salvava una seconda
+    // volta. Attendere il `future` dopo l'invalidate chiude quella finestra:
+    // quando si chiude, il provider contiene già il dato nuovo.
     ref.invalidate(fasceOrarieMedicoProvider(medicoId));
+    try {
+      await ref.read(fasceOrarieMedicoProvider(medicoId).future);
+    } on DataException {
+      // Scrittura già confermata: se la rilettura fallisce la schermata si
+      // chiude comunque e il prossimo accesso riallineerà la lista. Non è un
+      // errore da mostrare: non si è perso nulla.
+    }
+
     _completaSalvataggio(sincronizzato: tuttoSincronizzato);
   }
 

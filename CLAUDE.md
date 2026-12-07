@@ -149,6 +149,24 @@ App Flutter per calendario medico con Riverpod state management. Struttura a lay
   (campo `Disattivata` nell'editor). La fascia resta in tabella, esce dallo
   scheduler, e gli appuntamenti storici che la referenziano continuano a
   risolvere struttura/indirizzo.
+- **`medici.disattivato` è diverso da `fasceOrarie.isFittizia`.** Il primo spegne
+  l'intero medico; il secondo una singola fascia. Regole:
+  - un medico **disattivato** non si propone in Pianifica e non compare tra i
+    medici selezionabili in "Nuovo appuntamento" (Pianifica, Gestisci,
+    Calendario). I suoi appuntamenti **già in tabella restano visibili**: si
+    nasconde il medico, non la storia. `salvaAppuntamentoProvider` rifiuta un
+    appuntamento *nuovo* su un medico spento, ma accetta ancora il salvataggio di
+    una riga già esistente.
+  - un medico **attivo con tutte le fasce disattive** non viene proposto dallo
+    scheduler (nessuna fascia utilizzabile), ma resta selezionabile per un
+    appuntamento manuale su quelle fasce.
+  - `mediciAttiviProvider` è la lista usata da scheduler e picker; `mediciProvider`
+    resta **tutti** e serve a risolvere il nome anche dei medici spenti.
+  - La scheda Medici nasconde i disattivati di default; il pulsante "occhio" in
+    app bar (`mostraMediciDisattivatiProvider`) li fa comparire. È l'unico posto
+    dove si possono vedere e riattivare.
+  - La colonna va aggiunta a un database esistente con
+    `scripts/supabase/add_medici_disattivato.sql` (e col reload di PostgREST).
 - **`calendario_appuntamenti.annotazioni` è dell'appuntamento, non del medico.**
   `Medico.annotazioni` resta l'anagrafica del medico. La colonna è nuova: sui
   database già creati va aggiunta con `scripts/supabase/add_annotazioni.sql`
@@ -205,10 +223,36 @@ App Flutter per calendario medico con Riverpod state management. Struttura a lay
   Distretto/Zona/Area (lo ha già fatto lo scheduler): i concordati di medici esclusi sono righe in
   tabella e vanno sempre mostrati. Il filtro Stato resta di vista. `TripleFilterRow(provider:)`
   sceglie il gruppo; il default sono i provider condivisi.
+- **Filtro da una riga di Pianifica**: il pulsante filtro su ogni card (`azioneFiltro` di
+  `AppuntamentoRigaCompatta`) apre "Filtra solo quelli :" con distretto/area/zona della fascia
+  principale del medico toccato, **tutti inizialmente scoperti** (il dialog serve a scegliere quali
+  criteri usare; "Spunta tutto" li accende tutti in un tocco). "Filtra" scrive negli **stessi**
+  provider di `TripleFilterRow` (`*PianificaProvider`), quindi è identico ai combo in alto e
+  rigenera lo scheduler; "Togli filtri" svuota i tre provider e torna alla lista non filtrata;
+  "Indietro" non tocca nulla. Le anagrafiche vanno lette con `watch` dentro il dialog: al tocco
+  possono essere ancora in caricamento, e i nomi risolti una volta resterebbero "Non disponibile".
+  Il pulsante è dentro l'`Align` della card con `heightFactor: 1` (senza, la card si gonfia
+  all'altezza disponibile).
+- **Prossima e ultima visita** (`prossimeVisiteProvider`, `ultimeVisiteProvider`): la prossima è
+  **solo** un concordato/confermato **futuro** (i proposti e la stima "ultimo fatto + periodicità"
+  non contano: se non c'è un accordo la casella resta vuota). L'ultima è il `fatto` più recente
+  **non nel futuro**. Nella lista Medici stanno sulla stessa riga in forma fissa
+  `Ultima Visita : gg/mm/aaaa   Prossima : gg/mm/aaaa`, con `__/__/____` quando la data non c'è
+  (vuoto = "nessuna visita", non dato mancante). La riga sopra mostra `Distr. <nome> · Zona <nome>`
+  con etichette fisse: la specializzazione non è scritta in chiaro (la dice l'icona).
 - `calendarioProvider` è un FutureProvider che richiede `ref.watch(refreshTriggerProvider)` per
-  forzare il refresh dopo operazioni di salvataggio.- `salva*Provider` restituiscono `WriteResult`: `synced == false` significa "in coda", non errore.
-  La UI mostra "in attesa di connessione" in quel caso; `RejectedWriteException` = rifiuto del
+  forzare il refresh dopo operazioni di salvataggio.- `salva*Provider` restituiscono `WriteResult`: `synced == false` significa "in coda", non errore.  La UI mostra "in attesa di connessione" in quel caso; `RejectedWriteException` = rifiuto del
   server da mostrare in rosso.
+- **Riverpod: `invalidate` non svuota un provider.** Lo marca da rileggere ma continua a
+  esporre il valore precedente (`AsyncLoading` con `hasValue == true`) finché la lettura non
+  finisce. Da qui due regole nelle schermate che copiano un provider in stato locale
+  (`MedicoEditScreen._fasce` è il caso di riferimento):
+  - la lista locale va allineata **a ogni consegna nuova** (identità dell'istanza), non solo
+    quando è vuota — altrimenti alla riapertura durante un refetch resta ferma sul valore
+    vecchio e la modifica sembra persa finché non si salva una seconda volta;
+  - una consegna del server **non** sovrascrive modifiche locali non ancora salvate
+    (`_modificheLocali`), e chi salva invalida **e attende** (`await provider.future`) che il
+    refetch sia concluso prima di chiudere, così chi riapre trova già il dato nuovo.
 - Le schermate che scrivono DEVONO gestire `DataException` (nessun "Salvataggio completato"
   silenzioso).
 
@@ -275,13 +319,30 @@ oggi non parte nessuna chiamata al backend),
 in tabella — un proposto — non accoda nulla),
 `test/presentation/appuntamento_riga_dismiss_test.dart` (regressione: lo swipe
 anima via la card solo se la conferma è positiva),
+`test/presentation/medico_edit_fasce_refetch_test.dart` (regressione: la scheda
+medico segue il refetch delle fasce — una modifica salvata si vede subito alla
+riapertura, e una modifica non salvata non viene sovrascritta dal refetch),
+`test/presentation/medico_disattivato_test.dart` (regressione: un medico
+disattivato non è proposto in Pianifica né selezionabile per un nuovo
+appuntamento, ma i suoi appuntamenti esistenti restano; un medico attivo con
+sole fasce disattive non è proposto ma resta selezionabile),
+`test/presentation/pianifica_filtro_da_medico_test.dart` (regressione: il pulsante filtro su una
+riga di Pianifica apre il popup; le scelte partono scoperte, "Filtra" imposta i soli criteri
+spuntati, "Spunta tutto" li accende tutti, "Togli filtri" svuota i filtri, "Indietro" non li tocca),
+`test/presentation/riga_appuntamento_filtro_layout_test.dart` (regressione: la card resta compatta
+sotto i 96px anche col pulsante filtro, a 360px),
+`test/presentation/medici_list_riga_test.dart` (regressione: riga `Distr./Zona` senza
+specializzazione in chiaro, senza freccia, date in forma fissa `Ultima Visita : … Prossima : …` con
+`__/__/____` quando mancano; la prossima conta solo concordati/confermati futuri, non i proposti né
+la stima da `ultimo fatto`; l'ultima è l'ultimo `fatto` non nel futuro),
+`test/presentation/medico_riga_switch_layout_test.dart` (regressione: periodicità e switch "Medico
+disattivato" stanno sulla stessa riga senza traboccare a 360px),
 `test/presentation/prossimi_appuntamenti_gruppi_test.dart` (regressione: i
 "Saltati" stanno sotto una sola intestazione, i futuri per giorno),
 `test/presentation/calendario_giorno_lista_test.dart` (regressione: toccare un
 giorno non apre il dialog, la lista usa la riga compatta di Gestisci e il "+"
 apre il nuovo appuntamento sul giorno selezionato),
-`test/presentation/appuntamento_dettaglio_test.dart` (regressione: la finestra
-di dettaglio mostra fascia/medico/zona/distretto; "Annulla appuntamento" chiede
+`test/presentation/appuntamento_dettaglio_test.dart` (regressione: la finestradi dettaglio mostra fascia/medico/zona/distretto; "Annulla appuntamento" chiede
 archivia o sposta, "Effettuato" chiede se prefissare; il vecchio appuntamento
 cambia stato **solo** dopo che la scheda nuova è stata confermata; le
 annotazioni dell'appuntamento si salvano distinte da quelle del medico).

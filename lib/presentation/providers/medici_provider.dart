@@ -17,11 +17,27 @@ final medicoRepositoryProvider = Provider<MedicoRepository>((ref) {
   return SupabaseMedicoRepository(ref.watch(tableStoreProvider('medici')));
 });
 
-/// Provider che espone tutti i medici.
+/// Provider che espone **tutti** i medici, compresi i disattivati.
+///
+/// È la base: serve a risolvere il nome negli appuntamenti (anche storici di
+/// un medico spento) e alla scheda Medici quando si vogliono vedere anche i
+/// disattivati. Chi deve proporre o far scegliere un medico usa
+/// [mediciAttiviProvider].
 final mediciProvider = FutureProvider<List<Medico>>((ref) async {
   ref.watch(datiVersionProvider);
   final repo = ref.watch(medicoRepositoryProvider);
   return repo.getAll();
+});
+
+/// Solo i medici **attivi** (`disattivato == false`).
+///
+/// È la lista che usa lo scheduler (`calendarioProvider`) e il picker del
+/// "Nuovo appuntamento": un medico spento non si propone e non si può
+/// selezionare. Gli appuntamenti che ha già restano nella tabella e si
+/// vedono lo stesso, perché arrivano da `calendarioRepository.getAll()`.
+final mediciAttiviProvider = FutureProvider<List<Medico>>((ref) async {
+  final tutti = await ref.watch(mediciProvider.future);
+  return [for (final m in tutti) if (!m.disattivato) m];
 });
 
 /// Provider per salvare un medico.
@@ -30,8 +46,7 @@ final salvaMedicoProvider = Provider((ref) {
     final repo = ref.read(medicoRepositoryProvider);
     final result = await repo.save(medico);
     ref.invalidate(mediciProvider);
-    return result;
-  };
+    return result;  };
 });
 
 /// Provider per eliminare un medico.

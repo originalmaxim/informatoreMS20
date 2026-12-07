@@ -3,6 +3,7 @@ import 'package:informatoreMS20/core/extensions/date_time_extension.dart';
 import 'package:informatoreMS20/core/models/calendario_appuntamento.dart';
 import 'package:informatoreMS20/core/models/fascia_oraria.dart';
 import 'package:informatoreMS20/core/models/medico.dart';
+import 'package:informatoreMS20/data/remote/data_errors.dart';
 import 'package:informatoreMS20/data/repositories/calendario_repository.dart';
 import 'package:informatoreMS20/data/repositories/remote/supabase_calendario_repository.dart';
 import 'package:informatoreMS20/domain/scheduler/calendar_scheduler.dart';
@@ -15,7 +16,7 @@ import 'package:informatoreMS20/presentation/providers/filtri_pianifica_provider
 
 // Import del provider medici
 import 'package:informatoreMS20/presentation/providers/medici_provider.dart'
-    show mediciProvider, fasceOrarieProvider;
+    show mediciProvider, mediciAttiviProvider, fasceOrarieProvider;
 
 // La definizione di maxMediciPerGiornoProvider vive nel file delle preferenze
 // (il valore è persistito per utente); qui è riesportata per i chiamanti che
@@ -72,7 +73,10 @@ final calendarioProvider = FutureProvider<List<CalendarioAppuntamento>>((ref) as
   // (flush della coda, realtime, invalidazione).
   ref.watch(datiVersionProvider);
 
-  final medici = await ref.watch(mediciProvider.future);
+  final medici = await ref.watch(mediciAttiviProvider.future);
+  // Un medico disattivato non si propone: la sua proposta non nasce proprio.
+  // Gli appuntamenti già in tabella (anche suoi) restano nella lista: sono
+  // righe, non proposte, e la storia non si nasconde.
   // Filtri di Pianifica (Distretto / Zona / Area): non sono un filtro di
   // vista ma un vincolo sulla GENERAZIONE. Cambiarli fa rigenerare il
   // calendario e i posti di `maxMediciPerGiorno` si distribuiscono solo tra i
@@ -181,6 +185,23 @@ final salvaAppuntamentoProvider = Provider((ref) {
     final esistenti = await repo.getAll();
     final inTabella = esistenti.any((a) => a.id == appuntamento.id);
 
+    // Un medico disattivato non può ricevere un appuntamento NUOVO. Agli
+    // appuntamenti già in tabella (storia da chiudere o correggere) resta
+    // consentito il salvataggio: si nasconde il medico, non la storia.
+    if (!inTabella) {
+      final medici = await ref.read(mediciProvider.future);
+      final medico =
+          medici.where((m) => m.id == appuntamento.medicoId).firstOrNull;
+      if (medico != null && medico.disattivato) {
+        throw RejectedWriteException(
+          'Il medico ${medico.nomeCompleto} è disattivato: non è possibile '
+          'aggiungere un nuovo appuntamento. Riattivalo dalla scheda Medici.',
+          0,
+          '',
+        );
+      }
+    }
+
     final result = inTabella
         ? await repo.update(appuntamento)
         : await repo.save(appuntamento);
@@ -271,9 +292,45 @@ final prossimeVisiteProvider = Provider<Map<String, DateTime?>>((ref) {
   };
 });
 
-/// Calcola la prossima visita di un medico usando la mappa pre-raggruppata.
-/// Costo: O(1) per il lookup + O(k log k) per l'ordinamento della
-/// sottolista (k = numero appuntamenti del singolo medico, di solito < 10).
+/// Mappa memoizzata medicoId -> **ultima visita effettuata** (stato `fatto`).
+///
+/// Distinta dalla prossima: quella può essere una data prevista (concordato,
+/// confermato o `ultimo fatto` + periodicità), questa è solo una visita
+/// realmente registrata come fatta. Nella lista Medici stanno affiancate.
+final ultimeVisiteProvider = Provider<Map<String, DateTime?>>((ref) {
+  ref.watch(calendarioProvider);
+  final medici = ref.watch(mediciProvider).valueOrNull ?? const <Medico>[];
+  final appuntamentiMap = ref.watch(appuntamentiPerMedicoMapProvider);
+  return {
+    for (final m in medici) m.id: _calcolaUltimaVisita(appuntamentiMap[m.id]),
+  };
+});
+
+/// Ultima visita effettuata: la più recente con stato `fatto` che non sia nel
+/// futuro (una data già registrata come fatta in avanti è un dato incoerente;
+/// si preferisce comunque la passata più vicina a oggi).
+DateTime? _calcolaUltimaVisita(List<CalendarioAppuntamento>? apps) {
+  if (apps == null || apps.isEmpty) return null;
+  final oggi = DateTime.now().dateOnly;
+  DateTime? ultima;
+  for (final a in apps) {
+    if (a.stato != StatoCalendario.fatto) continue;
+    if (a.soloData.isAfter(oggi)) continue;
+    if (ultima == null || a.soloData.isAfter(ultima)) ultima = a.soloData;
+  }
+  return ultima;
+}
+
+/// Calcola la prossima visita confermata/concordata di un medico.
+///
+/// Data **solo** da un accordo preso: il primo appuntamento futuro con stato
+/// `concordato` o `confermato`. Proposti e stime (ultimo fatto +
+/// periodicità) NON contano: quella casella resta vuota finché non c'è un
+/// appuntamento fissato. L'ultima visita effettuata è separata,
+/// [ultimeVisiteProvider].
+///
+/// Costo: O(1) per il lookup della lista + O(k) per la scansione della
+/// sottolista del singolo medico.
 DateTime? _calcolaProssimaVisita(
   Medico medico,
   Map<String, List<CalendarioAppuntamento>> appuntamentiMap,
@@ -281,39 +338,21 @@ DateTime? _calcolaProssimaVisita(
   final apps = appuntamentiMap[medico.id] ?? const <CalendarioAppuntamento>[];
   if (apps.isEmpty) return null;
 
-  // Singola passata per separare concordati/proposti/fatti.
-  final concordati = <CalendarioAppuntamento>[];
-  final proposti = <CalendarioAppuntamento>[];
-  CalendarioAppuntamento? ultimoFatto;
+  final oggi = DateTime.now().dateOnly;
+  DateTime? prossima;
+
   for (final app in apps) {
-    switch (app.stato) {
-      case StatoCalendario.concordato:
-        concordati.add(app);
-      case StatoCalendario.proposto:
-        proposti.add(app);
-      case StatoCalendario.fatto:
-        if (ultimoFatto == null || app.data.isAfter(ultimoFatto.data)) {
-          ultimoFatto = app;
-        }
-      case StatoCalendario.confermato:
-      case StatoCalendario.annullato:
-        // non rilevanti per la prossima visita
-        break;
+    // Solo fissati (concordato/confermato) e solo da oggi in avanti.
+    if (app.stato != StatoCalendario.concordato &&
+        app.stato != StatoCalendario.confermato) {
+      continue;
     }
+    final data = app.soloData;
+    if (data.isBefore(oggi)) continue;
+    if (prossima == null || data.isBefore(prossima)) prossima = data;
   }
 
-  if (concordati.isNotEmpty) {
-    concordati.sort((a, b) => a.data.compareTo(b.data));
-    return concordati.first.soloData;
-  }
-  if (proposti.isNotEmpty) {
-    proposti.sort((a, b) => a.data.compareTo(b.data));
-    return proposti.first.soloData;
-  }
-  if (ultimoFatto != null) {
-    return ultimoFatto.soloData.addDays(medico.periodicitaGiorni);
-  }
-  return null;
+  return prossima;
 }
 
 /// Provider family per gli appuntamenti di una specifica data.

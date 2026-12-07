@@ -18,6 +18,9 @@ Questa cartella contiene i due script per:
 | `.env.example` | Modello dei parametri di connessione. |
 | `.gitignore` | Esclude `.env`, venv e cache. |
 | `requirements.txt` | Dipendenze Python. |
+| `add_medici_disattivato.sql` | Aggiunge `medici.disattivato` a un database esistente (SQL Editor). |
+| `add_annotazioni.sql` | Aggiunge `calendario_appuntamenti.annotazioni` a un database esistente. |
+| `add_periodi_non_lavorativi.sql` | Aggiunge la tabella `periodi_non_lavorativi` a un database esistente. |
 
 ## 1. Preparazione
 

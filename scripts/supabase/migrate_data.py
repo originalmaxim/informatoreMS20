@@ -61,6 +61,7 @@ COLUMNS = {
         "annotazioni",
         "telefono",
         "prodotti",
+        "disattivato",
     ],
     "fasceOrarie": [
         "id",
@@ -203,6 +204,7 @@ def normalize(table: str, doc_id: str, data: dict, ctx: dict):
             "annotazioni": as_text(data.get("annotazioni")),
             "telefono": as_text(data.get("telefono")),
             "prodotti": as_text(data.get("prodotti")),
+            "disattivato": bool(data.get("disattivato", False)),
         }
 
     if table == "fasceOrarie":

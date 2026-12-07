@@ -10,6 +10,15 @@ class Medico extends Equatable {
   final String? telefono; // Recapiti telefonici liberi (più numeri con annotazioni)
   final String? prodotti; // Prodotti/terapie associate
 
+  /// true = medico spento: non si propone in Pianifica e non si può
+  /// selezionare per un nuovo appuntamento. Gli appuntamenti già esistenti
+  /// restano visibili (non si cancella la storia).
+  ///
+  /// È distinto dalle fasce disattivate (`FasciaOraria.isFittizia`): un medico
+  /// attivo con tutte le fasce disattive non viene proposto in Pianifica, ma
+  /// resta selezionabile per un appuntamento manuale su quelle fasce.
+  final bool disattivato;
+
   const Medico({
     required this.id,
     required this.nome,
@@ -19,6 +28,7 @@ class Medico extends Equatable {
     this.annotazioni,
     this.telefono,
     this.prodotti,
+    this.disattivato = false,
   });
 
   String get nomeCompleto => nome;
@@ -32,6 +42,7 @@ class Medico extends Equatable {
     String? annotazioni,
     String? telefono,
     String? prodotti,
+    bool? disattivato,
   }) {
     return Medico(
       id: id ?? this.id,
@@ -42,6 +53,7 @@ class Medico extends Equatable {
       annotazioni: annotazioni ?? this.annotazioni,
       telefono: telefono ?? this.telefono,
       prodotti: prodotti ?? this.prodotti,
+      disattivato: disattivato ?? this.disattivato,
     );
   }
 
@@ -55,6 +67,7 @@ class Medico extends Equatable {
       'annotazioni': annotazioni,
       'telefono': telefono,
       'prodotti': prodotti,
+      'disattivato': disattivato,
     };
   }
 
@@ -68,6 +81,7 @@ class Medico extends Equatable {
       annotazioni: json['annotazioni'] as String?,
       telefono: json['telefono'] as String?,
       prodotti: json['prodotti'] as String?,
+      disattivato: json['disattivato'] as bool? ?? false,
     );
   }
 
@@ -81,5 +95,6 @@ class Medico extends Equatable {
         annotazioni,
         telefono,
         prodotti,
+        disattivato,
       ];
 }

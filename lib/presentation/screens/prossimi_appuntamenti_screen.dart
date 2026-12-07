@@ -2,8 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:informatoreMS20/core/extensions/date_time_extension.dart';
 import 'package:informatoreMS20/core/models/calendario_appuntamento.dart';
+import 'package:informatoreMS20/core/models/fascia_oraria.dart';
 import 'package:informatoreMS20/core/models/medico.dart';
 import 'package:informatoreMS20/presentation/providers/zone_provider.dart';
+import 'package:informatoreMS20/presentation/providers/area_provider.dart';
 import 'package:informatoreMS20/presentation/providers/filtri_pianifica_provider.dart';
 import 'package:informatoreMS20/presentation/providers/calendario_provider.dart';
 import 'package:informatoreMS20/presentation/providers/medici_provider.dart';
@@ -169,6 +171,18 @@ class ProssimiAppuntamentiScreen extends ConsumerWidget {
                     // data è già nell'intestazione, quindi sarebbe ripetuta.
                     mostraData: conData,
                     onTap: () => _apriDettaglio(context, app, medico, ref),
+                    azioneFiltro: IconButton(
+                      icon: const Icon(Icons.filter_alt_outlined, size: 18),
+                      tooltip: 'Filtra come questo medico',
+                      visualDensity: VisualDensity.compact,
+                      constraints: const BoxConstraints(),
+                      padding: const EdgeInsets.all(4),
+                      onPressed: () => _apriFiltroDaMedico(
+                        context,
+                        ref,
+                        app.medicoId,
+                      ),
+                    ),
                   );
                 }
 
@@ -281,6 +295,65 @@ class ProssimiAppuntamentiScreen extends ConsumerWidget {
           : 'Appuntamento aggiornato',
     );
     if (confermato) ref.invalidate(calendarioProvider);
+  }
+
+  /// Apre il popup "Filtra solo quelli" per il medico toccato, con distretto,
+  /// zona e area della sua fascia principale già selezionati.
+  ///
+  /// Non è un filtro di vista: scrive negli stessi provider di
+  /// [TripleFilterRow] (`distrettiPianificaProvider` ecc.), quindi
+  /// `calendarioProvider` rigenera e i posti di `maxMediciPerGiorno` si
+  /// distribuiscono solo tra i medici che passano — esattamente come toccare i
+  /// tre combo in cima.
+  Future<void> _apriFiltroDaMedico(
+    BuildContext context,
+    WidgetRef ref,
+    String medicoId,
+  ) async {
+    final fascia = ref.read(fasciaPrincipaleProvider)[medicoId];
+    if (fascia == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Questo medico non ha una fascia principale: niente distretto, '
+            'zona o area da filtrare.',
+          ),
+        ),
+      );
+      return;
+    }
+
+    final scelta = await showDialog<_FiltroDaMedicoEsito>(
+      context: context,
+      // Il dialog legge le anagrafiche con `watch`: distretto, zona e area
+      // possono essere ancora in caricamento quando si tocca il pulsante
+      // (l'elenco arriva dal calendario, non da quei provider). Risolvendo i
+      // nomi già qui resterebbero "Non disponibile" per sempre.
+      builder: (ctx) =>
+          _FiltroDaMedicoDialog(fascia: fascia, idArea: fascia.idArea),
+    );
+    if (scelta == null) return; // Annullato: i filtri restano com'erano.
+
+    // "Togli filtri": lista completa, senza nessun criterio.
+    if (scelta.criteri == null) {
+      ref.read(distrettiPianificaProvider.notifier).clearAll();
+      ref.read(zonePianificaProvider.notifier).clearAll();
+      ref.read(areePianificaProvider.notifier).clearAll();
+      return;
+    }
+
+    final criteri = scelta.criteri!;
+    ref
+        .read(distrettiPianificaProvider.notifier)
+        .replaceAll(criteri.contains('distretto') ? {fascia.distrettoId} : {});
+    ref
+        .read(zonePianificaProvider.notifier)
+        .replaceAll(criteri.contains('zona') ? {fascia.zonaId} : {});
+    ref.read(areePianificaProvider.notifier).replaceAll(
+          criteri.contains('area') && fascia.idArea != null
+              ? {fascia.idArea!}
+              : {},
+        );
   }
 
   void _showRangeDialog(BuildContext context, WidgetRef ref) {
@@ -503,4 +576,168 @@ class ProssimiAppuntamentiScreen extends ConsumerWidget {
       }
     }
   }
+}
+
+/// Popup "Filtra solo quelli" aperto dal pulsante su una riga di Pianifica.
+///
+/// Mostra distretto, area e zona della fascia principale del medico toccato,
+/// ognuno con una spunta accesa. "Filtra" restituisce l'insieme dei campi
+/// spuntati; chi lo chiama li scrive nei provider dei filtri, che fanno
+/// rigenerare lo scheduler. "Indietro" restituisce null: restano com'erano.
+///
+/// Legge le anagrafiche con `watch` (e non con un `read` all'apertura): al
+/// momento del tocco distretto/zona/area possono essere ancora in caricamento,
+/// e i nomi già risolti resterebbero "Non disponibile" per sempre.
+class _FiltroDaMedicoDialog extends ConsumerStatefulWidget {
+  const _FiltroDaMedicoDialog({required this.fascia, required this.idArea});
+
+  final FasciaOraria fascia;
+  final String? idArea;
+
+  @override
+  ConsumerState<_FiltroDaMedicoDialog> createState() =>
+      _FiltroDaMedicoDialogState();
+}
+
+class _FiltroDaMedicoDialogState
+    extends ConsumerState<_FiltroDaMedicoDialog> {
+  // Si parte TUTTI scoperti: il dialog serve a dire quali dei tre criteri
+  // usare, e scoperto = non filtra. Chi vuole riprodurre il medico ne spunta
+  // uno o più; "Tutti" li spunta in un colpo.
+  bool _distretto = false;
+  bool _zona = false;
+  bool _area = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final fascia = widget.fascia;
+
+    final distretto =
+        ref.watch(distrettoByCodiceProvider)[fascia.distrettoId];
+    final zona = ref.watch(zonaByIdProvider)[fascia.zonaId];
+    final idArea = widget.idArea;
+    final area = idArea != null ? ref.watch(areaByIdProvider)[idArea] : null;
+
+    // Un id orfano (dato mancante) disabilita la riga: una spunta senza valore
+    // farebbe passare zero medici senza dirlo.
+    final distrettoDisponibile = distretto != null;
+    final zonaDisponibile = zona != null;
+    final areaDisponibile = area != null;
+
+    Widget riga({
+      required String titolo,
+      required String? valore,
+      required bool acceso,
+      required bool disponibile,
+      required ValueChanged<bool> onChanged,
+      required IconData icona,
+    }) {
+      return CheckboxListTile(
+        value: acceso && disponibile,
+        onChanged: disponibile ? (v) => onChanged(v ?? false) : null,
+        controlAffinity: ListTileControlAffinity.leading,
+        contentPadding: EdgeInsets.zero,
+        dense: true,
+        secondary: Icon(icona, size: 20, color: cs.onSurfaceVariant),
+        title: Text(titolo),
+        subtitle: Text(
+          disponibile ? (valore ?? '') : 'Non disponibile',
+          style: TextStyle(
+            fontSize: 12,
+            color: disponibile ? cs.onSurfaceVariant : cs.error,
+          ),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+        ),
+      );
+    }
+
+    return AlertDialog(
+      title: const Text('Filtra solo quelli :'),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            riga(
+              titolo: 'Distretto',
+              valore: distretto?.campoDescrittivo,
+              acceso: _distretto,
+              disponibile: distrettoDisponibile,
+              icona: Icons.location_city_rounded,
+              onChanged: (v) => setState(() => _distretto = v),
+            ),
+            riga(
+              titolo: 'Area',
+              valore: area?.etichetta,
+              acceso: _area,
+              disponibile: areaDisponibile,
+              icona: Icons.grid_view_rounded,
+              onChanged: (v) => setState(() => _area = v),
+            ),
+            riga(
+              titolo: 'Zona',
+              valore: zona?.nome,
+              acceso: _zona,
+              disponibile: zonaDisponibile,
+              icona: Icons.map_rounded,
+              onChanged: (v) => setState(() => _zona = v),
+            ),
+            const SizedBox(height: 8),
+            // Scorciatoia per chi vuole filtrare su tutti e tre in un tocco.
+            TextButton.icon(
+              onPressed: () => setState(() {
+                _distretto = distrettoDisponibile;
+                _area = areaDisponibile;
+                _zona = zonaDisponibile;
+              }),
+              icon: const Icon(Icons.done_all_rounded, size: 18),
+              label: const Text('Spunta tutto'),
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        // Riporta la lista non filtrata e chiude. Non passa per la conferma:
+        // è già un'azione esplicita ("togli i filtri"), e il chiamante svuota
+        // i tre provider.
+        TextButton(
+          onPressed: () => Navigator.pop(context, _FiltroDaMedicoEsito.azzera),
+          child: const Text('Togli filtri'),
+        ),
+        TextButton(
+          // Null = nessun cambio: chi chiama lascia i filtri com'erano.
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Indietro'),
+        ),
+        FilledButton(
+          onPressed: () {
+            final scelte = <String>{
+              if (_distretto && distrettoDisponibile) 'distretto',
+              if (_area && areaDisponibile) 'area',
+              if (_zona && zonaDisponibile) 'zona',
+            };
+            Navigator.pop(context, _FiltroDaMedicoEsito.filtra(scelte));
+          },
+          child: const Text('Filtra'),
+        ),
+      ],
+    );
+  }
+}
+
+/// Esito del popup filtro: o "applica questi criteri", o "togli tutti i
+/// filtri". Tenere i due casi distinti evita di confondere "Filtra" con tutto
+/// scoperto (che sembrerebbe, ma non è, un'azione di reset).
+class _FiltroDaMedicoEsito {
+  const _FiltroDaMedicoEsito._({required this.criteri});
+
+  /// null = togli i filtri; altrimenti i criteri spuntati (può essere vuoto,
+  /// se si preme "Filtra" con nessuna spunta: significa "nessun filtro").
+  final Set<String>? criteri;
+
+  static const azzera = _FiltroDaMedicoEsito._(criteri: null);
+
+  factory _FiltroDaMedicoEsito.filtra(Set<String> criteri) =>
+      _FiltroDaMedicoEsito._(criteri: criteri);
 }

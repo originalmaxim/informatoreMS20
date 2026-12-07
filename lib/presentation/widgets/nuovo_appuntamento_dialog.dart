@@ -59,20 +59,33 @@ Future<bool> mostraNuovoAppuntamentoDialog(
                     // sempre — è successo davvero, e il picker non compariva.
                     Consumer(
                       builder: (ctx, consumerRef, _) {
-                        final mediciAsync = consumerRef.watch(mediciProvider);
+                        // Solo medici attivi: a un medico disattivato non si
+                        // può aggiungere un appuntamento.
+                        final mediciAsync =
+                            consumerRef.watch(mediciAttiviProvider);
                         return mediciAsync.when(
-                          data: (medici) => _MedicoPicker(
-                            selected: selectedMedico,
-                            medici: medici,
-                            onPick: (m) => setStateDialog(() {
-                              selectedMedico = m;
-                              selectedFasciaId = null;
-                            }),
-                            onClear: () => setStateDialog(() {
-                              selectedMedico = null;
-                              selectedFasciaId = null;
-                            }),
-                          ),
+                          data: (medici) => medici.isEmpty
+                              // Tutti i medici sono disattivati: dirlo, invece
+                              // di mostrare un picker vuoto che sembra un
+                              // guasto.
+                              ? const Text(
+                                  'Nessun medico attivo. Attiva un medico '
+                                  'dalla scheda Medici per aggiungere un '
+                                  'appuntamento.',
+                                  style: TextStyle(fontSize: 13),
+                                )
+                              : _MedicoPicker(
+                                  selected: selectedMedico,
+                                  medici: medici,
+                                  onPick: (m) => setStateDialog(() {
+                                    selectedMedico = m;
+                                    selectedFasciaId = null;
+                                  }),
+                                  onClear: () => setStateDialog(() {
+                                    selectedMedico = null;
+                                    selectedFasciaId = null;
+                                  }),
+                                ),
                           loading: () => const LinearProgressIndicator(),
                           error: (_, _) =>
                               const Text('Errore caricamento medici'),
