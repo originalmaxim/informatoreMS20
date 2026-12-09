@@ -35,12 +35,17 @@ final areeStoricoProvider =
   return AreeSelezionateNotifier();
 });
 
-/// Stati dello storico: **di default entrambi accesi** (fatto e annullato).
+/// Stati dello storico: **di default fatti e annullati accesi**, concordati e
+/// confermati spenti (si accendono a mano dal filtro Stato, quando servono).
 ///
 /// Qui il set è una lista bianca, non "vuoto = nessun filtro" come in
-/// Pianifica: lo storico mostra per definizione solo appuntamenti conclusi, e
-/// spegnere una spunta deve toglierli davvero. Con tutte e due spente la lista
-/// è vuota, e lo stato vuoto lo dice.
+/// Pianifica: lo storico mostra solo gli stati spuntati, e spegnere una spunta
+/// deve toglierli davvero. Con tutte spente la lista è vuota, e lo stato vuoto
+/// lo dice.
+///
+/// Anche concordati e confermati fanno parte dello storico (si chiudono a
+/// mano, ma ci sono), quindi sono offerti nel filtro — spenti di default per
+/// non riempire la tabella degli appuntamenti in corso.
 final statiStoricoProvider =
     StateNotifierProvider<StatiSelezionatiNotifier, Set<StatoCalendario>>((ref) {
   return StatiSelezionatiNotifier()

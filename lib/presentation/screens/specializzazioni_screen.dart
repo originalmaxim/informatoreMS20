@@ -4,6 +4,7 @@ import 'package:uuid/uuid.dart';
 import 'package:informatoreMS20/core/models/specializzazione.dart';
 import 'package:informatoreMS20/data/remote/data_errors.dart';
 import 'package:informatoreMS20/presentation/providers/specializzazione_provider.dart';
+import 'package:informatoreMS20/presentation/widgets/app_bar_titolo.dart';
 
 class SpecializzazioniScreen extends ConsumerWidget {
   const SpecializzazioniScreen({super.key});
@@ -123,7 +124,7 @@ class SpecializzazioniScreen extends ConsumerWidget {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Specializzazioni'),
+        title: const TitoloPagina('Specializzazioni'),
         centerTitle: true,
         actions: [
           IconButton(

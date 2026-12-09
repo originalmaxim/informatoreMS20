@@ -590,25 +590,40 @@ Future<_EsitoDettaglio?> _apriFinestra(
                                       ),
                                     ),
                                   const SizedBox(height: 6),
-                                  Container(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 8,
-                                      vertical: 2,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color: coloreStato.withValues(
-                                        alpha: 0.15,
+                                  Row(
+                                    children: [
+                                      _PastigliaStato(
+                                        testo: nuovo
+                                            ? 'Nuovo'
+                                            : statoMostrato.label,
+                                        coloreSfondo: coloreStato,
+                                        coloreTesto: coloreLeggibile,
                                       ),
-                                      borderRadius: BorderRadius.circular(6),
-                                    ),
-                                    child: Text(
-                                      nuovo ? 'Nuovo' : statoMostrato.label,
-                                      style: TextStyle(
-                                        color: coloreLeggibile,
-                                        fontSize: 11,
-                                        fontWeight: FontWeight.w700,
-                                      ),
-                                    ),
+                                      // Timestamp di registrazione: quando la
+                                      // riga è nata (o è stata rimessa in
+                                      // discussione). Accanto allo stato, in
+                                      // tono attenuato, per non rubargli la
+                                      // scena. Per una riga nuova non c'è un
+                                      // "quando": la data è del salvataggio.
+                                      if (!nuovo && app.dataCreazione != null) ...[
+                                        const SizedBox(width: 8),
+                                        Flexible(
+                                          child: Text(
+                                            'Registrato: '
+                                            '${_dataOraRegistrazione(app.dataCreazione!)}',
+                                            // Su un telefono da 360px la riga
+                                            // non ci sta accanto alla
+                                            // pastiglia: può andare a capo,
+                                            // ma non si taglia.
+                                            maxLines: 2,
+                                            style: TextStyle(
+                                              fontSize: 11,
+                                              color: cs.onSurfaceVariant,
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ],
                                   ),
                                 ],
                               ),
@@ -830,4 +845,40 @@ Future<_EsitoDettaglio?> _apriFinestra(
       );
     },
   );
+}
+
+/// Data e ora di registrazione in forma compatta: `dd/MM/yyyy HH:mm`.
+String _dataOraRegistrazione(DateTime d) =>
+    '${d.formatItalia()} ${d.formatOrario()}';
+
+/// Pastiglia colorata con lo stato dell'appuntamento (o "Nuovo").
+class _PastigliaStato extends StatelessWidget {
+  const _PastigliaStato({
+    required this.testo,
+    required this.coloreSfondo,
+    required this.coloreTesto,
+  });
+
+  final String testo;
+  final Color coloreSfondo;
+  final Color coloreTesto;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+      decoration: BoxDecoration(
+        color: coloreSfondo.withValues(alpha: 0.15),
+        borderRadius: BorderRadius.circular(6),
+      ),
+      child: Text(
+        testo,
+        style: TextStyle(
+          color: coloreTesto,
+          fontSize: 11,
+          fontWeight: FontWeight.w700,
+        ),
+      ),
+    );
+  }
 }

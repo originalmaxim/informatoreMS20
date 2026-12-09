@@ -17,6 +17,7 @@ import 'package:informatoreMS20/presentation/widgets/appuntamento_riga.dart';
 import 'package:informatoreMS20/presentation/widgets/triple_filter_row.dart';
 import 'package:informatoreMS20/domain/usecases/esporta_appuntamenti_usecase.dart';
 import 'package:file_saver/file_saver.dart';
+import 'package:informatoreMS20/presentation/widgets/app_bar_titolo.dart';
 
 /// true mentre un'esportazione Excel è in corso.
 ///
@@ -49,7 +50,7 @@ class ProssimiAppuntamentiScreen extends ConsumerWidget {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Pianifica'),
+        title: const TitoloPagina('Pianifica'),
         centerTitle: true,
         actions: [
           IconButton(

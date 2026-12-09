@@ -12,16 +12,28 @@ import 'package:informatoreMS20/presentation/providers/zone_provider.dart';
 import 'package:informatoreMS20/presentation/widgets/appuntamento_dettaglio_dialog.dart';
 import 'package:informatoreMS20/presentation/widgets/compact_date_range_field.dart';
 import 'package:informatoreMS20/presentation/widgets/triple_filter_row.dart';
+import 'package:informatoreMS20/presentation/widgets/app_bar_titolo.dart';
+
+/// Criterio di ordinamento dello Storico, entrambi dal più recente.
+enum OrdinamentoStorico {
+  /// Per data dell'appuntamento (default).
+  appuntamento,
+
+  /// Per data di registrazione della riga (`dataCreazione`).
+  inserimento,
+}
 
 /// Storico appuntamenti: elenco cronologico degli appuntamenti **conclusi**
-/// (fatto / annullato) in forma di tabella compatta.
+/// (fatto / annullato) più, se accesi nel filtro Stato, **concordati e
+/// confermati** ancora in corso, in forma di tabella compatta.
 ///
 /// In alto: ricerca libera sul medico, poi l'intervallo date (di default gli
 /// ultimi 30 giorni) e i filtri Distretto / Zona / Stato. Al centro una riga
 /// per appuntamento — orario, medico, zona — con l'intestazione che cambia a
 /// ogni giorno, pensata per scorrere un giornale di molte visite. Toccando una
 /// riga si apre la finestra di dettaglio condivisa **in sola lettura**. In
-/// fondo il totale: quanti effettuati e quanti annullati.
+/// fondo il totale: quanti effettuati, quanti annullati e quanti
+/// concordati/confermati (una voce sola).
 ///
 /// Filtri propri ([distrettiStoricoProvider] ecc.): una selezione qui non tocca
 /// Pianifica né Gestisci.
@@ -33,6 +45,22 @@ class StoricoFullScreen extends ConsumerStatefulWidget {
 }
 
 class _StoricoFullScreenState extends ConsumerState<StoricoFullScreen> {
+  /// Criterio di ordinamento della tabella. Entrambi **decrescenti** (dal più
+  /// recente): lo storico si guarda all'indietro. Il default è la data
+  /// dell'appuntamento; "inserimento" usa `dataCreazione`, cioè quando la riga
+  /// è nata, utile per ritrovare l'ultimo lavoro fatto.
+  OrdinamentoStorico _ordinamento = OrdinamentoStorico.appuntamento;
+
+  /// Gli stati che lo storico può mostrare: i conclusi più concordato e
+  /// confermato. "Proposto" è escluso: è generato in memoria dallo scheduler e
+  /// non è mai una riga di tabella, quindi non c'è niente da storificare.
+  static const _statiMostrabili = {
+    StatoCalendario.fatto,
+    StatoCalendario.annullato,
+    StatoCalendario.concordato,
+    StatoCalendario.confermato,
+  };
+
   final TextEditingController _searchController = TextEditingController();
   String _searchQuery = '';
 
@@ -59,8 +87,31 @@ class _StoricoFullScreenState extends ConsumerState<StoricoFullScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Storico Appuntamenti'),
+        title: const TitoloPagina('Storico'),
         centerTitle: true,
+        actions: [
+          // Ordinamento: due sole chiavi, entrambe dal più recente. La
+          // scelta è locale alla schermata (come ricerca e intervallo) e non
+          // tocca altri filtri.
+          PopupMenuButton<OrdinamentoStorico>(
+            tooltip: 'Ordina',
+            icon: const Icon(Icons.sort_rounded),
+            initialValue: _ordinamento,
+            onSelected: (v) => setState(() => _ordinamento = v),
+            itemBuilder: (context) => [
+              CheckedPopupMenuItem(
+                value: OrdinamentoStorico.appuntamento,
+                checked: _ordinamento == OrdinamentoStorico.appuntamento,
+                child: const Text('Data appuntamento'),
+              ),
+              CheckedPopupMenuItem(
+                value: OrdinamentoStorico.inserimento,
+                checked: _ordinamento == OrdinamentoStorico.inserimento,
+                child: const Text('Data inserimento'),
+              ),
+            ],
+          ),
+        ],
       ),
       body: Column(
         children: [
@@ -70,12 +121,14 @@ class _StoricoFullScreenState extends ConsumerState<StoricoFullScreen> {
           // di `TripleFilterRow`, così la riga resta una sola.
           TripleFilterRow(
             mostraFiltroStati: true,
-            // Lo storico mostra solo conclusi: offrire "proposto",
-            // "confermato" o "concordato" sarebbe un filtro che svuota sempre
-            // la lista.
+            // Il filtro offre anche concordati e confermati (spenti di
+            // default): lo storico li contiene, si chiederà di accenderli per
+            // rivederli. "Proposto" no: non esiste in tabella.
             statiDisponibili: const [
               StatoCalendario.fatto,
               StatoCalendario.annullato,
+              StatoCalendario.concordato,
+              StatoCalendario.confermato,
             ],
             mostraFiltroAree: false,
             provider: FiltriProviders(
@@ -170,10 +223,27 @@ class _StoricoFullScreenState extends ConsumerState<StoricoFullScreen> {
           return _emptyState();
         }
 
-        // Cronologico: prima il giorno, poi l'ora. `CalendarioAppuntamento.data`
-        // contiene già giorno + ora, quindi un solo confronto basta.
+        // Decrescente in entrambi i criteri: prima il più recente.
+        // - `appuntamento`: `data` contiene giorno + ora, un confronto basta.
+        // - `inserimento`: `dataCreazione`; se manca (righe vecchie o importate)
+        //   si ripiega sulla data dell'appuntamento, così non finiscono in
+        //   fondo per un campo nullo.
         final ordinati = List<CalendarioAppuntamento>.from(filtrati)
-          ..sort((a, b) => a.data.compareTo(b.data));
+          ..sort(switch (_ordinamento) {
+            OrdinamentoStorico.appuntamento =>
+              (a, b) => b.data.compareTo(a.data),
+            OrdinamentoStorico.inserimento => (a, b) => (b.dataCreazione ??
+                    b.data)
+                .compareTo(a.dataCreazione ?? a.data),
+          });
+
+        // Il giorno d'intestazione è quello del criterio attivo: ordinando per
+        // inserimento, raggruppare per data appuntamento farebbe ricomparire
+        // la stessa intestazione a pezzi sparsi.
+        DateTime giornoDi(CalendarioAppuntamento app) =>
+            _ordinamento == OrdinamentoStorico.appuntamento
+                ? app.soloData
+                : (app.dataCreazione ?? app.data).dateOnly;
 
         // Una riga per appuntamento, preceduta dall'intestazione quando cambia
         // il giorno: una lista piatta (niente Card, niente margini) per stare
@@ -181,9 +251,15 @@ class _StoricoFullScreenState extends ConsumerState<StoricoFullScreen> {
         final righe = <Widget>[];
         DateTime? giornoPrecedente;
         for (final app in ordinati) {
-          final giorno = app.soloData;
+          final giorno = giornoDi(app);
           if (giornoPrecedente == null || giorno != giornoPrecedente) {
-            righe.add(_IntestazioneGiorno(data: giorno));
+            righe.add(
+              _IntestazioneGiorno(
+                data: giorno,
+                inserimento:
+                    _ordinamento == OrdinamentoStorico.inserimento,
+              ),
+            );
             giornoPrecedente = giorno;
           }
           final fascia = app.fasciaOrariaId != null
@@ -195,6 +271,10 @@ class _StoricoFullScreenState extends ConsumerState<StoricoFullScreen> {
               app: app,
               medico: medicoMap[app.medicoId],
               zona: zona,
+              // Con l'ordinamento per inserimento l'intestazione mostra il
+              // giorno di registrazione, non quello della visita: senza la
+              // data accanto all'ora, la data dell'appuntamento sparirebbe.
+              mostraData: _ordinamento == OrdinamentoStorico.inserimento,
               onTap: () => _apriDettaglio(
                 app,
                 medicoMap[app.medicoId],
@@ -226,11 +306,10 @@ class _StoricoFullScreenState extends ConsumerState<StoricoFullScreen> {
     final fine = _dataFine.dateOnly;
 
     return tutti.where((a) {
-      // Solo conclusi, e solo quelli spuntati (di default entrambi).
-      if (a.stato != StatoCalendario.fatto &&
-          a.stato != StatoCalendario.annullato) {
-        return false;
-      }
+      // Solo gli stati spuntati, e solo quelli offerti qui: oltre ai conclusi
+      // ci sono concordato e confermato (mai "proposto", che non esiste in
+      // tabella).
+      if (!_statiMostrabili.contains(a.stato)) return false;
       if (!statiSelezionati.contains(a.stato)) return false;
 
       final giorno = a.soloData;
@@ -305,6 +384,7 @@ class _StoricoFullScreenState extends ConsumerState<StoricoFullScreen> {
 
     var effettuati = 0;
     var annullati = 0;
+    var concordati = 0; // concordati + confermati, un'unica voce
     final lista = calendarioAsync.valueOrNull;
     if (lista != null) {
       for (final a in _filtra(
@@ -315,10 +395,16 @@ class _StoricoFullScreenState extends ConsumerState<StoricoFullScreen> {
         zoneSelezionate: zoneSelezionate,
         statiSelezionati: statiSelezionati,
       )) {
-        if (a.stato == StatoCalendario.fatto) {
-          effettuati++;
-        } else {
-          annullati++;
+        switch (a.stato) {
+          case StatoCalendario.fatto:
+            effettuati++;
+          case StatoCalendario.annullato:
+            annullati++;
+          case StatoCalendario.concordato:
+          case StatoCalendario.confermato:
+            concordati++;
+          case StatoCalendario.proposto:
+            break; // mai mostrato
         }
       }
     }
@@ -329,7 +415,11 @@ class _StoricoFullScreenState extends ConsumerState<StoricoFullScreen> {
       color: cs.surfaceContainerHighest,
       child: SafeArea(
         top: false,
-        child: Row(
+        // `Wrap` invece di `Row`: a 360px le tre voci su una riga sola non
+        // stanno, e andrebbero in overflow.
+        child: Wrap(
+          spacing: 24,
+          runSpacing: 6,
           children: [
             _TotaleVoce(
               icona: Icons.check_circle_rounded,
@@ -338,13 +428,19 @@ class _StoricoFullScreenState extends ConsumerState<StoricoFullScreen> {
               valore: effettuati,
               key: const Key('totale-effettuati'),
             ),
-            const SizedBox(width: 24),
             _TotaleVoce(
               icona: Icons.cancel_rounded,
               colore: Colors.red.shade700,
               etichetta: 'Annullati',
               valore: annullati,
               key: const Key('totale-annullati'),
+            ),
+            _TotaleVoce(
+              icona: Icons.handshake_rounded,
+              colore: Colors.teal.shade700,
+              etichetta: 'Concordati/Confermati',
+              valore: concordati,
+              key: const Key('totale-concordati'),
             ),
           ],
         ),
@@ -373,13 +469,26 @@ class _StoricoFullScreenState extends ConsumerState<StoricoFullScreen> {
 
 /// Intestazione di cambio giorno: fascia piena, alta una riga.
 class _IntestazioneGiorno extends StatelessWidget {
-  const _IntestazioneGiorno({required this.data});
+  const _IntestazioneGiorno({
+    required this.data,
+    this.inserimento = false,
+  });
 
   final DateTime data;
+
+  /// true quando si ordina per data di inserimento: il giorno mostrato non è
+  /// quello della visita ma quello in cui le righe sono state registrate, e
+  /// l'etichetta lo dice ("Inseriti il …") per non confondere le due date.
+  final bool inserimento;
 
   String get _label {
     final oggi = DateTime.now().dateOnly;
     final ieri = oggi.subtract(const Duration(days: 1));
+    if (inserimento) {
+      if (data.isSameDay(oggi)) return 'Inseriti oggi';
+      if (data.isSameDay(ieri)) return 'Inseriti ieri';
+      return 'Inseriti il ${data.formatItalia()}';
+    }
     if (data.isSameDay(oggi)) return 'Oggi';
     if (data.isSameDay(ieri)) return 'Ieri';
     return '${_giornoSettimana(data.weekday)} ${data.formatItalia()}';
@@ -424,6 +533,7 @@ class _RigaStorico extends StatelessWidget {
     required this.medico,
     required this.zona,
     required this.onTap,
+    this.mostraData = false,
   });
 
   final CalendarioAppuntamento app;
@@ -431,11 +541,27 @@ class _RigaStorico extends StatelessWidget {
   final Zona? zona;
   final VoidCallback onTap;
 
+  /// true con l'ordinamento per data di inserimento: la colonna dell'ora
+  /// mostra sotto, in piccolo, anche la data dell'appuntamento (gg/mm).
+  final bool mostraData;
+
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
-    final fatto = app.stato == StatoCalendario.fatto;
-    final colore = fatto ? Colors.green.shade700 : Colors.red.shade700;
+    // La stessa icona e lo stesso colore della voce di totale in fondo:
+    // spunta = fatto, X = annullato, stretta di mano = concordato/confermato.
+    // Così la legenda del totale vale anche riga per riga.
+    final (icona, colore) = switch (app.stato) {
+      StatoCalendario.fatto => (
+          Icons.check_circle_rounded,
+          Colors.green.shade700,
+        ),
+      StatoCalendario.annullato => (Icons.cancel_rounded, Colors.red.shade700),
+      _ => (Icons.handshake_rounded, Colors.teal.shade700),
+    };
+    // Solo gli annullati si sbarrano: un appuntamento ancora in corso non è
+    // "cancellato", è solo non concluso.
+    final sbarra = app.stato == StatoCalendario.annullato;
 
     return InkWell(
       onTap: onTap,
@@ -449,20 +575,38 @@ class _RigaStorico extends StatelessWidget {
         child: Row(
           children: [
             // Orario: larghezza fissa, così le colonne restano allineate.
+            // Con `mostraData` la data della visita sta sotto, in piccolo:
+            // l'intestazione in quel caso parla del giorno di registrazione.
             SizedBox(
               width: 48,
-              child: Text(
-                app.oraFormattata,
-                style: TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w600,
-                  fontFeatures: const [FontFeature.tabularFigures()],
-                  color: cs.onSurface,
-                ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    app.oraFormattata,
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                      color: cs.onSurface,
+                    ),
+                  ),
+                  if (mostraData)
+                    Text(
+                      app.soloData.formatGiornoMese(),
+                      style: TextStyle(
+                        fontSize: 9.5,
+                        fontWeight: FontWeight.w600,
+                        color: cs.onSurfaceVariant,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                ],
               ),
             ),
-            // Pallino di stato: verde fatto, rosso annullato.
-            Icon(Icons.circle, size: 7, color: colore),
+            // Icona di stato, la stessa del totale.
+            Icon(icona, size: 16, color: colore),
             const SizedBox(width: 10),
             // Medico: colonna larga.
             Expanded(
@@ -473,8 +617,8 @@ class _RigaStorico extends StatelessWidget {
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
                   fontSize: 13.5,
-                  color: fatto ? cs.onSurface : cs.onSurfaceVariant,
-                  decoration: fatto ? null : TextDecoration.lineThrough,
+                  color: sbarra ? cs.onSurfaceVariant : cs.onSurface,
+                  decoration: sbarra ? TextDecoration.lineThrough : null,
                 ),
               ),
             ),

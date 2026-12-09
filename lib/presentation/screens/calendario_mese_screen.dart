@@ -13,6 +13,7 @@ import 'package:informatoreMS20/core/models/medico.dart';
 import 'package:informatoreMS20/presentation/widgets/appuntamento_dettaglio_dialog.dart';
 import 'package:informatoreMS20/presentation/widgets/appuntamento_riga.dart';
 import 'package:informatoreMS20/presentation/widgets/nuovo_appuntamento_dialog.dart';
+import 'package:informatoreMS20/presentation/widgets/app_bar_titolo.dart';
 
 class CalendarioMeseScreen extends ConsumerStatefulWidget {
   const CalendarioMeseScreen({super.key});
@@ -38,7 +39,7 @@ class _CalendarioMeseScreenState extends ConsumerState<CalendarioMeseScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Calendario Mese'),
+        title: const TitoloPagina('Calendario'),
         centerTitle: true,
         backgroundColor: Theme.of(context).colorScheme.secondaryContainer,
         foregroundColor: Theme.of(context).colorScheme.onSecondaryContainer,

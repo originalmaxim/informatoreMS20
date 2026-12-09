@@ -14,6 +14,7 @@ import 'package:informatoreMS20/presentation/providers/zone_selezionate_provider
 import 'package:informatoreMS20/presentation/providers/area_provider.dart';
 import 'package:informatoreMS20/presentation/widgets/triple_filter_row.dart';
 import 'medico_edit_screen.dart';
+import 'package:informatoreMS20/presentation/widgets/app_bar_titolo.dart';
 
 enum OrdinamentoMedico { alfabetico, prossimaVisita, distretto }
 
@@ -57,7 +58,7 @@ class _MediciListScreenState extends ConsumerState<MediciListScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Medici'),
+        title: const TitoloPagina('Medici'),
         centerTitle: true,
         actions: [
           PopupMenuButton<OrdinamentoMedico>(

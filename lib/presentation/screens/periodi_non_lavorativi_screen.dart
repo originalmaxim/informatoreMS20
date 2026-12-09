@@ -8,6 +8,7 @@ import 'package:informatoreMS20/data/remote/data_errors.dart';
 import 'package:informatoreMS20/presentation/providers/calendario_provider.dart';
 import 'package:informatoreMS20/presentation/providers/periodi_non_lavorativi_provider.dart';
 import 'package:informatoreMS20/presentation/widgets/date_field.dart';
+import 'package:informatoreMS20/presentation/widgets/app_bar_titolo.dart';
 
 /// Elenco dei periodi in cui **non si lavora**, per tutti i medici.
 ///
@@ -23,7 +24,7 @@ class PeriodiNonLavorativiScreen extends ConsumerWidget {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Periodi non lavorativi'),
+        title: const TitoloPagina('Periodi non lavorativi'),
         centerTitle: true,
         actions: [
           IconButton(

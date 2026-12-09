@@ -145,6 +145,8 @@ void main() {
     // Totale in fondo: due effettuati, un annullato.
     expect(find.text('Effettuati'), findsOneWidget);
     expect(find.text('Annullati'), findsOneWidget);
+    // Il terzo contatore (concordati/confermati) c'è sempre, a zero.
+    expect(find.byKey(const Key('totale-concordati')), findsOneWidget);
     expect(
       find.descendant(
         of: find.byKey(const Key('totale-effettuati')),
@@ -223,5 +225,121 @@ void main() {
     expect(find.text('Annulla appuntamento'), findsNothing);
     expect(find.text('Effettuato'), findsNothing);
     expect(find.text('Chiudi'), findsOneWidget);
+  });
+
+  testWidgets(
+      'concordati/confermati non sono accesi di default: accendendoli '
+      'compaiono nella tabella e nel terzo totale', (tester) async {
+    schermo(tester);
+    // Base senza il concordato preesistente: qui contano solo le due righe
+    // in corso aggiunte sotto.
+    final dati = [
+      app('fatto-ieri', StatoCalendario.fatto, data: giorniFa(1)),
+      app('fatto-oggi', StatoCalendario.fatto, data: giorniFa(0, ora: 10)),
+      app('annullato', StatoCalendario.annullato, data: giorniFa(2)),
+      app('concordato-recente', StatoCalendario.concordato,
+          data: giorniFa(1)),
+      app('confermato-recente', StatoCalendario.confermato,
+          data: giorniFa(0, ora: 11)),
+    ];
+    final c = container(dati: dati);
+    addTearDown(c.dispose);
+    await apri(tester, c);
+
+    // Di default gli stati accesi sono solo fatto e annullato.
+    expect(
+      c.read(statiStoricoProvider),
+      {StatoCalendario.fatto, StatoCalendario.annullato},
+    );
+    // Il concordato c'è in tabella il giorno prima, ma non si vede: le righe
+    // sono solo i tre conclusi (2 fatti + 1 annullato).
+    expect(find.text('Rossi'), findsNWidgets(3));
+
+    // Accende Concordato e Confermato dal filtro Stato.
+    await tester.tap(find.text('Stato'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(CheckboxListTile, 'Concordato'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(CheckboxListTile, 'Confermato'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Applica'));
+    await tester.pumpAndSettle();
+
+    // Ora le righe sono cinque e il terzo totale conta due.
+    expect(find.text('Rossi'), findsNWidgets(5));
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('totale-concordati')),
+        matching: find.text('2'),
+      ),
+      findsOneWidget,
+      reason: 'concordati e confermati contano in un unico totale',
+    );
+  });
+
+  testWidgets(
+      'ordinamento: default per data appuntamento (decrescente); '
+      '"Data inserimento" riordina per dataCreazione, sempre decrescente',
+      (tester) async {
+    schermo(tester);
+    final oggi = DateTime.now();
+    DateTime giornoFa(int giorni, int ora, [int minuto = 0]) => DateTime(
+        oggi.year, oggi.month, oggi.day - giorni, ora, minuto);
+
+    // La visita più vecchia (3 giorni fa) è stata registrata stamattina;
+    // quella più recente (ieri) è stata registrata due giorni fa.
+    final dati = [
+      CalendarioAppuntamento(
+        id: 'visita-vecchia',
+        medicoId: 'm1',
+        data: giornoFa(3, 9),
+        stato: StatoCalendario.fatto,
+        fasciaOrariaId: 'f1',
+        dataCreazione: giornoFa(0, 8),
+      ),
+      CalendarioAppuntamento(
+        id: 'visita-recente',
+        medicoId: 'm1',
+        data: giornoFa(1, 10),
+        stato: StatoCalendario.fatto,
+        fasciaOrariaId: 'f1',
+        dataCreazione: giornoFa(2, 8),
+      ),
+    ];
+    final c = container(dati: dati);
+    addTearDown(c.dispose);
+    await apri(tester, c);
+
+    // Default: data appuntamento decrescente → la visita di ieri (10:00)
+    // viene prima di quella di tre giorni fa (09:00).
+    expect(
+      tester.getTopLeft(find.text('10:00')).dy,
+      lessThan(tester.getTopLeft(find.text('09:00')).dy),
+      reason: 'di default ordina per data appuntamento, dal più recente',
+    );
+
+    // Cambia criterio dal menu in AppBar.
+    await tester.tap(find.byIcon(Icons.sort_rounded));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Data inserimento'));
+    await tester.pumpAndSettle();
+
+    // Data inserimento decrescente → la riga registrata oggi (09:00) viene
+    // prima di quella registrata due giorni fa (10:00).
+    expect(
+      tester.getTopLeft(find.text('09:00')).dy,
+      lessThan(tester.getTopLeft(find.text('10:00')).dy),
+      reason: 'con "Data inserimento" la riga registrata oggi va in cima',
+    );
+    // E l'intestazione di giorno parla di inserimento, non di visita.
+    expect(find.textContaining('Inseriti'), findsWidgets);
+
+    // La data della visita deve restare leggibile accanto all'ora: ogni riga
+    // mostra sotto l'orario la data dell'appuntamento in gg/mm.
+    final dataVisita = giornoFa(3, 9);
+    final etichettaData =
+        '${dataVisita.day.toString().padLeft(2, '0')}/'
+        '${dataVisita.month.toString().padLeft(2, '0')}';
+    expect(find.text(etichettaData), findsOneWidget);
   });
 }

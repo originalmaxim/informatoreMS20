@@ -90,12 +90,12 @@ BEGIN
         BLOCK "040904e4"
         BEGIN
             VALUE "CompanyName", "com.informatorems" "\0"
-            VALUE "FileDescription", "informatoreMS20" "\0"
+            VALUE "FileDescription", "AQUAVIS" "\0"
             VALUE "FileVersion", VERSION_AS_STRING "\0"
-            VALUE "InternalName", "informatoreMS20" "\0"
+            VALUE "InternalName", "AQUAVIS" "\0"
             VALUE "LegalCopyright", "Copyright (C) 2026 com.informatorems. All rights reserved." "\0"
-            VALUE "OriginalFilename", "informatoreMS20.exe" "\0"
-            VALUE "ProductName", "informatoreMS20" "\0"
+            VALUE "OriginalFilename", "AQUAVIS.exe" "\0"
+            VALUE "ProductName", "AQUAVIS" "\0"
             VALUE "ProductVersion", VERSION_AS_STRING "\0"
         END
     END

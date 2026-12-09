@@ -4,6 +4,7 @@ import 'package:informatoreMS20/core/models/zona.dart';
 import 'package:informatoreMS20/data/remote/data_errors.dart';
 import 'package:informatoreMS20/presentation/providers/zone_provider.dart';
 import 'package:uuid/uuid.dart';
+import 'package:informatoreMS20/presentation/widgets/app_bar_titolo.dart';
 
 class ZoneScreen extends ConsumerStatefulWidget {
   const ZoneScreen({super.key});
@@ -81,7 +82,7 @@ class _ZoneScreenState extends ConsumerState<ZoneScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Zone'),
+        title: const TitoloPagina('Zone'),
         centerTitle: true,
         actions: [
           IconButton(

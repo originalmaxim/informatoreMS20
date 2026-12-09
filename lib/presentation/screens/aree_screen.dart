@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:informatoreMS20/core/models/area.dart';
 import 'package:informatoreMS20/data/remote/data_errors.dart';
 import 'package:informatoreMS20/presentation/providers/area_provider.dart';
+import 'package:informatoreMS20/presentation/widgets/app_bar_titolo.dart';
 
 class AreeScreen extends ConsumerStatefulWidget {
   const AreeScreen({super.key});
@@ -295,7 +296,7 @@ class _AreeScreenState extends ConsumerState<AreeScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Gestione Aree'),
+        title: const TitoloPagina('Aree'),
         centerTitle: true,
         actions: [
           IconButton(

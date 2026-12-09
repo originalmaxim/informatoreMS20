@@ -7,6 +7,8 @@ import 'package:informatoreMS20/core/models/zona.dart';
 import 'package:informatoreMS20/presentation/providers/calendario_provider.dart';
 import 'package:informatoreMS20/presentation/providers/medici_provider.dart';
 import 'package:informatoreMS20/presentation/providers/zone_provider.dart';
+import 'package:informatoreMS20/presentation/screens/home_screen.dart'
+    show MarchioCompleto;
 import 'package:informatoreMS20/presentation/screens/storico_full_screen.dart';
 import 'package:informatoreMS20/presentation/screens/medici_list_screen.dart';
 import 'package:informatoreMS20/presentation/screens/prossimi_appuntamenti_screen.dart';
@@ -23,21 +25,10 @@ class DashboardScreen extends ConsumerWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.center,
             children: [
-              Text(
-                'AQUAVIS',
-                style: Theme.of(context).textTheme.headlineMedium?.copyWith(
-                      fontWeight: FontWeight.bold,
-                      color: Theme.of(context).colorScheme.primary,
-                    ),
-                textAlign: TextAlign.center,
-              ),
-              const SizedBox(height: 8),
-              Text(
-                'Gestione appuntamenti medici',
-                style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                      color: Colors.grey[600],
-                    ),
-              ),
+              // Marchio completo (riga "AQUAVIS" + sottotitolo del logo):
+              // sostituisce sia il vecchio titolo testuale sia la riga
+              // "Gestione appuntamenti medici", che era in più.
+              const MarchioCompleto(maxWidth: 340),
               const SizedBox(height: 24),
 
               // RIGA 1: Card medici e card appuntamenti

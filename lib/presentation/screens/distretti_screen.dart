@@ -4,6 +4,7 @@ import 'package:informatoreMS20/core/models/distretto.dart';
 import 'package:informatoreMS20/data/remote/data_errors.dart';
 import 'package:informatoreMS20/presentation/providers/distretto_provider.dart';
 import 'package:informatoreMS20/presentation/providers/asl_provider.dart';
+import 'package:informatoreMS20/presentation/widgets/app_bar_titolo.dart';
 
 class DistrettiScreen extends ConsumerStatefulWidget {
   const DistrettiScreen({super.key});
@@ -385,7 +386,7 @@ class _DistrettiScreenState extends ConsumerState<DistrettiScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Gestione Distretti'),
+        title: const TitoloPagina('Distretti'),
         centerTitle: true,
         actions: [
           IconButton(

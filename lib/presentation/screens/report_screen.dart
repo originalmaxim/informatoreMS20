@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:informatoreMS20/presentation/widgets/app_bar_titolo.dart';
 
 /// Schermata Report (placeholder)
 class ReportScreen extends StatelessWidget {
@@ -8,7 +9,7 @@ class ReportScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Report'),
+        title: const TitoloPagina('Report'),
         centerTitle: true,
       ),
       body: Center(

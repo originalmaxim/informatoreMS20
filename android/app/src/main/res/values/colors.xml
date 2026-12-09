@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Blu del marchio AQUAVIS (#4FAED1), sfondo dell'icona adattiva. -->
+    <color name="ic_launcher_background">#4FAED1</color>
+</resources>

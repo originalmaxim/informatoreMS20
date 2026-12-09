@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:informatoreMS20/core/models/asl.dart';
 import 'package:informatoreMS20/data/remote/data_errors.dart';
 import 'package:informatoreMS20/presentation/providers/asl_provider.dart';
+import 'package:informatoreMS20/presentation/widgets/app_bar_titolo.dart';
 
 class AslScreen extends ConsumerStatefulWidget {
   const AslScreen({super.key});
@@ -212,7 +213,7 @@ class _AslScreenState extends ConsumerState<AslScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Gestione ASL'),
+        title: const TitoloPagina('ASL'),
         centerTitle: true,
         actions: [
           IconButton(

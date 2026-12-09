@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:informatoreMS20/data/providers/local_store_provider.dart';
 import 'package:informatoreMS20/presentation/providers/auth_provider.dart';
 import 'package:informatoreMS20/presentation/providers/sync_provider.dart';
@@ -25,8 +26,8 @@ class HomeScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     return Scaffold(
       appBar: AppBar(
-        title: const _HomeTitle(),
-        centerTitle: true,
+        // Niente titolo: il marchio sta già grande nell'intestazione della
+        // dashboard, sotto la barra. Ripeterlo qui lo mostrava due volte.
         actions: const [SincronizzaButton(), SizedBox(width: 8)],
       ),
       drawer: const AppDrawer(),
@@ -41,36 +42,35 @@ class HomeScreen extends ConsumerWidget {
   }
 }
 
-/// Titolo della Home: "InformatoreMS" e, in piccolo, la versione con lo stamp
-/// dell'ultima modifica (`2.0.mmgghhmm`, es. `2.0.12061146`).
+/// Versione con lo stamp dell'ultima modifica (`2.0.mmgghhmm`, es.
+/// `2.0.12061146`), mostrata nel drawer sotto il marchio.
 ///
 /// REGOLA: ogni volta che si porta una modifica al programma va aggiornato
 /// [versioneApp] con mese, giorno, ora e minuti del momento. Il valore non si
 /// calcola a runtime: è scritto qui, così resta la data della build in cui la
 /// modifica è entrata.
-const String versioneApp = '2.0.12081334';
+const String versioneApp = '2.0.12091804';
 
-class _HomeTitle extends StatelessWidget {
-  const _HomeTitle();
+/// Marchio AQUAVIS completo (riga "AQUAVIS" + sottotitolo), con le
+/// proporzioni del file: si adatta alla larghezza disponibile.
+class MarchioCompleto extends StatelessWidget {
+  const MarchioCompleto({super.key, this.maxWidth = 320});
+
+  final double maxWidth;
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.baseline,
-      textBaseline: TextBaseline.alphabetic,
-      children: [
-        Text('InformatoreMS', style: theme.textTheme.titleLarge),
-        const SizedBox(width: 6),
-        Text(
-          versioneApp,
-          style: theme.textTheme.labelSmall?.copyWith(
-            color: theme.colorScheme.onSurfaceVariant,
-            fontSize: 10,
-          ),
+    return ConstrainedBox(
+      constraints: BoxConstraints(maxWidth: maxWidth),
+      child: AspectRatio(
+        // 1190.6 × 251.4 è il viewBox del file.
+        aspectRatio: 1190.6 / 251.4,
+        child: SvgPicture.asset(
+          'assets/logo/aquavis.svg',
+          fit: BoxFit.contain,
+          semanticsLabel: 'AQUAVIS Dermoidraceutica',
         ),
-      ],
+      ),
     );
   }
 }
@@ -330,10 +330,14 @@ class AppDrawer extends ConsumerWidget {
                         width: 2,
                       ),
                     ),
-                    child: Icon(
-                      Icons.medical_services_rounded,
-                      color: cs.onPrimary,
-                      size: 28,
+                    padding: const EdgeInsets.all(12),
+                    child: SvgPicture.asset(
+                      'assets/logo/aquavis_gocce.svg',
+                      colorFilter: ColorFilter.mode(
+                        cs.onPrimary,
+                        BlendMode.srcIn,
+                      ),
+                      semanticsLabel: 'AQUAVIS',
                     ),
                   ),
                   const SizedBox(width: 14),
@@ -342,19 +346,20 @@ class AppDrawer extends ConsumerWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Text(
-                          'Informatore Medico Scientifico',
-                          style: theme.textTheme.titleLarge?.copyWith(
-                            color: cs.onPrimary,
-                            fontWeight: FontWeight.w700,
-                            height: 1.1,
+                        // Stesso titolo della Home: il marchio (lettere +
+                        // gocce) e sotto la versione, come nell'AppBar.
+                        SvgPicture.asset(
+                          'assets/logo/aquavis_titolo.svg',
+                          height: 24,
+                          colorFilter: ColorFilter.mode(
+                            cs.onPrimary,
+                            BlendMode.srcIn,
                           ),
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
+                          semanticsLabel: 'AQUAVIS',
                         ),
-                        const SizedBox(height: 2),
+                        const SizedBox(height: 4),
                         Text(
-                          'Informatore MS 20',
+                          versioneApp,
                           style: theme.textTheme.bodySmall?.copyWith(
                             color: cs.onPrimary.withValues(alpha: 0.8),
                             letterSpacing: 0.4,

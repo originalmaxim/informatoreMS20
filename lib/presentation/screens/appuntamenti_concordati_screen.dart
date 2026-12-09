@@ -18,6 +18,7 @@ import 'package:informatoreMS20/presentation/widgets/appuntamento_riga.dart';
 import 'package:informatoreMS20/presentation/widgets/date_field.dart';
 import 'package:informatoreMS20/presentation/widgets/nuovo_appuntamento_dialog.dart';
 import 'package:informatoreMS20/presentation/widgets/triple_filter_row.dart';
+import 'package:informatoreMS20/presentation/widgets/app_bar_titolo.dart';
 
 /// Schermata per gestire gli appuntamenti concordati.
 ///
@@ -80,7 +81,7 @@ class _AppuntamentiConcordatiScreenState
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Gestisci'),
+        title: const TitoloPagina('Gestisci'),
         centerTitle: true,
         actions: [
           IconButton(

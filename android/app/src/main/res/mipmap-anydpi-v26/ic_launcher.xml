@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Icona adattiva (Android 8+): lo sfondo è il blu del marchio e la goccia
+     bianca sta nel foreground. Il sistema applica da sé la maschera (cerchio,
+     quadrato arrotondato, ecc.), per questo il marchio è più piccolo del
+     canvas (55%): così resta dentro la safe zone di qualunque maschera. -->
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@color/ic_launcher_background" />
+    <foreground android:drawable="@mipmap/ic_launcher_foreground" />
+    <monochrome android:drawable="@mipmap/ic_launcher_foreground" />
+</adaptive-icon>

@@ -55,7 +55,9 @@ class MyApp extends ConsumerWidget {
         }
 
         return MaterialApp(
-          title: 'informatoreMS20',
+          // Titolo della scheda del browser su web e nome del task su Android:
+          // deve coincidere col marchio, non col nome della cartella.
+          title: 'AQUAVIS',
           debugShowCheckedModeBanner: false,
           // Tutta l'app in italiano: date picker, time picker, "Annulla",
           // intestazioni e nomi di mesi/giorni del TableCalendar.

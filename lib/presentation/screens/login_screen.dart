@@ -4,6 +4,8 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:informatoreMS20/core/auth/password_giornaliera.dart';
 import 'package:informatoreMS20/presentation/providers/auth_provider.dart';
 import 'package:informatoreMS20/presentation/providers/utente_provider.dart';
+import 'package:informatoreMS20/presentation/screens/home_screen.dart'
+    show MarchioCompleto;
 
 /// Schermata di accesso: una password, calcolata dalla data di oggi.
 ///
@@ -134,20 +136,10 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Icon(
-                Icons.medical_services,
-                size: 80,
-                color: Theme.of(context).colorScheme.primary,
-              ),
-              const SizedBox(height: 24),
-              Text(
-                'InformatoreMS20',
-                style: Theme.of(context).textTheme.headlineLarge?.copyWith(
-                      fontWeight: FontWeight.bold,
-                      color: Theme.of(context).colorScheme.primary,
-                    ),
-              ),
-              const SizedBox(height: 8),
+              // Marchio completo (riga "AQUAVIS" + sottotitolo), con le sue
+              // proporzioni. Su fondo chiaro resta nei colori originali.
+              const MarchioCompleto(maxWidth: 300),
+              const SizedBox(height: 32),
               Text(
                 'Gestisci i tuoi appuntamenti medici',
                 style: Theme.of(context).textTheme.bodyLarge?.copyWith(

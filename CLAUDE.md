@@ -8,6 +8,32 @@ Progetto `informatoreMS20`, duplicato da `informatoreMS` (snapshot `88d7e7c`). I
 **Supabase** (PostgREST + Auth + Realtime); la migrazione da Firebase è completata lato app.
 Non committare credenziali (`scripts/serviceAccountKey.json`, `scripts/supabase/.env`).
 
+**Nome e identità**: l'app si chiama **AQUAVIS** ovunque sia visibile all'utente — titolo della
+finestra/scheda, label Android/iOS/Windows/macOS/Linux, `web/manifest.json`,
+`apple-mobile-web-app-title`, `MaterialApp.title` e `AppConstants.appName`. Il **nome del pacchetto**
+resta `informatoreMS20` e l'`applicationId` resta `com.informatorems.informatoreMS`: cambiarli
+cambierebbe l'identità dell'app e gli aggiornamenti non si installerebbero sopra quella già
+distribuita. Se un giorno serve un rebrand anche dell'identità, è un'operazione a parte (e va
+pianificata con chi ha l'app installata).
+
+Marchio e icone:
+- `assets/logo/aquavis.svg` — logo completo (riga "AQUAVIS" + gocce + sottotitolo
+  "DERMOIDRACEUTICA"): è quello mostrato in Home e nella login, tramite il widget
+  `MarchioCompleto` in `home_screen.dart`. La **AppBar della Home non ha titolo**:
+  il marchio sta solo nell'intestazione della dashboard, ripeterlo era ridondante.
+- `assets/logo/aquavis_titolo.svg` — solo la riga "AQUAVIS" (lettere + gocce), usata nel drawer.
+- `assets/logo/aquavis_gocce.svg` — solo le gocce, per il cerchio del drawer.
+  Si colorano con `colorFilter` di `flutter_svg` (`BlendMode.srcIn`).
+- `assets/icon/app_icon_1024.png` — icona sorgente 1024×1024 (gocce bianche su blu `#4FAED1`),
+  generata dal logo SVG. Da qui si rigenerano tutte le icone di piattaforma: `web/icons/*`,
+  `web/favicon.png`, `android/.../mipmap-*/ic_launcher*.png`, `ios/.../AppIcon.appiconset`,
+  `macos/.../AppIcon.appiconset`, `windows/runner/resources/app_icon.ico`.
+  Il PNG fornito in origine era 43×42: troppo piccolo per un'icona, per questo la sorgente è
+  stata renderizzata dal vettoriale con il tratto ispessito (a 48px il tratto originale spariva).
+- Android ha un'**icona adattiva** (`mipmap-anydpi-v26/ic_launcher.xml`): sfondo blu da
+  `values/colors.xml`, gocce bianche in `ic_launcher_foreground.png` (marchio al 55% del canvas,
+  dentro la safe zone di qualunque maschera). La label è `@string/app_name` in `values/strings.xml`.
+
 ## Avvio
 
 L'**URL del progetto è fisso** in `lib/core/config/supabase_config.dart`
@@ -84,6 +110,10 @@ senza barra, come un'app. Perché funzioni:
 - I colori in `index.html`, `manifest.json` e in `firebase.json` (`theme-color`,
   sfondo `#F4FBF9`, primario `#006A65`) devono restare allineati al `seedColor`
   del tema in `lib/main.dart`: se cambia quello, cambiano tutti.
+- Nome e icona in `manifest.json`/`index.html` sono **AQUAVIS**: nome e icone si
+  prendono al momento dell'installazione, quindi dopo un rebrand vanno rifatti
+  (su iPhone: rimuovere e riaggiungere a Home; la scorciatoia di Chrome resta
+  com'era, la WebAPK "Installa" si aggiorna da sola al deploy).
 - **NON** usare `apple-mobile-web-app-status-bar-style: black-translucent`: il
   contenuto finirebbe sotto la barra, ma il testo della barra resterebbe bianco e
   sarebbe invisibile sull'AppBar chiara.
@@ -210,6 +240,11 @@ App Flutter per calendario medico con Riverpod state management. Struttura a lay
 
 **Riverpod Providers**:
 - I repository sono costruiti su un `TableStore` preso da `tableStoreProvider('nomeTabella')`.
+- **Intestazioni di schermata**: `TitoloPagina('<sezione>')`
+  (`presentation/widgets/app_bar_titolo.dart`) scrive `AQUAVIS - <sezione>` a 17px dentro un
+  `FittedBox(scaleDown)`. Il `FittedBox` serve: "Specializzazioni" o "Periodi non lavorativi" con
+  due-tre icone di azione non entrano a 360px a 17px, e senza si troncherebbero. Non tornare al
+  `titleLarge` di default (22px): su telefono le intestazioni non ci stanno.
 - I `FutureProvider` osservano `datiVersionProvider`: viene incrementato dal sync dopo un flush
   riuscito (rete di sicurezza, evita di dimenticare l'invalidazione di una dipendenza).
 - **Lingua e settimana**: `MaterialApp` è in italiano (`flutter_localizations`, `Locale('it','IT')`):
@@ -232,14 +267,25 @@ App Flutter per calendario medico con Riverpod state management. Struttura a lay
   (unico chiamante che ha bisogno del codice) resta libero di decidere.
 - **Storico appuntamenti** (`storico_full_screen.dart`, dal tasto in alto a destra della card
   "appuntamenti" della Home, dall'icona `history` in fondo dopo il Calendario e dal drawer):
-  è una **tabella compatta** degli appuntamenti **conclusi** (fatto/annullato), una riga per
+  è una **tabella compatta** degli appuntamenti **conclusi** (fatto/annullato) più, se accesi,
+  **concordati e confermati** ancora in corso, una riga per
   appuntamento con **orario, medico e zona** e l'intestazione che cambia a ogni giorno. In alto
   ricerca libera sul medico, poi **una sola riga** con i filtri Distretto / Zona / Stato e, in
   coda, l'**intervallo date compatto** (`CompactDateRangeField`, default ultimi 30 giorni): è il
   `trailing` di `TripleFilterRow`, così non occupa una riga a parte. Lo stato è una **lista bianca
   con default `{fatto, annullato}`**, non "vuoto = nessun filtro": spegnere una spunta deve togliere
-  davvero, e con entrambe spente la lista è vuota. In fondo il totale degli **effettuati** e degli
-  **annullati** (conta i filtrati, gli stessi mostrati). Toccando una riga si apre
+  davvero, e con tutte spente la lista è vuota. Il filtro Stato offre anche **concordato** e
+  **confermato** (mai "proposto", che non esiste in tabella), **spenti di default**: si accendono a
+  mano quando si vogliono rivedere gli accordi in corso. Anche per loro vale l'intervallo date. In
+  fondo il totale degli **effettuati**, degli **annullati** e dei **concordati/confermati** (una
+  voce sola che somma i due stati; conta i filtrati, gli stessi mostrati). Ogni riga porta **la
+  stessa icona e lo stesso colore della voce di totale** (spunta verde = fatto, X rossa =
+  annullato, stretta di mano turchese = concordato/confermato), così il totale fa da legenda.
+  L'icona `sort` in AppBar ordina per **Data appuntamento** (default) o **Data inserimento**
+  (`dataCreazione`; se manca si usa la data dell'appuntamento), **entrambi decrescenti**; con
+  "inserimento" le intestazioni di giorno diventano "Inseriti oggi / Inseriti il …", perché il
+  giorno mostrato è quello di registrazione, non della visita; in quel caso ogni riga mostra
+  **sotto l'orario, in piccolo, la data della visita (gg/mm)**, che altrimenti sparirebbe. Toccando una riga si apre
   `mostraAppuntamentoDettaglio(..., statico: true)`: la finestra di Gestisci in **sola lettura**,
   senza "Conferma"/"Annulla appuntamento"/"Effettuato" e con data/ora/annotazioni non modificabili.
   - I filtri sono **propri** (`distrettiStoricoProvider`, `zoneStoricoProvider`, `statiStoricoProvider`
@@ -412,8 +458,10 @@ cambia stato **solo** dopo che la scheda nuova è stata confermata; le
 annotazioni dell'appuntamento si salvano distinte da quelle del medico),
 `test/presentation/storico_full_screen_test.dart` (regressione: lo storico mostra
 solo i conclusi nel range di default di 30 giorni, una riga per appuntamento con
-intestazione di giorno, totale effettuati/annullati coerente con i filtri; la
-ricerca filtra per medico; toccare una riga apre il dettaglio in sola lettura).
+intestazione di giorno, totale effettuati/annullati/concordati-confermati coerente
+con i filtri; concordati e confermati non sono accesi di default ma compaiono se
+spuntati nel filtro Stato; la ricerca filtra per medico; toccare una riga apre il
+dettaglio in sola lettura).
 
 Smoke test end-to-end contro il backend reale (login anonimo, HomeScreen, Pianifica;
 non scrive dati). Solo desktop/mobile: `integration_test` non supporta il web.
