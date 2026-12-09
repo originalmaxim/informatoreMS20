@@ -2,7 +2,7 @@
 class AppConstants {
   AppConstants._();
 
-  static const String appName = 'BIOGENA';
+  static const String appName = 'AQUAVIS';
 
   // Durata di default in minuti per una visita.
   static const int defaultTempoVisitaMinuti = 30;

@@ -109,12 +109,17 @@ class MyApp extends ConsumerWidget {
     );
   }
 }
-/// `builder` di `MaterialApp`: su web centra l'app in una colonna da 480 px,
+/// `builder` di `MaterialApp`: su web centra l'app in una colonna da 960 px,
 /// su mobile restituisce il figlio invariato.
 ///
 /// Su web la finestra del browser è molto più larga di un telefono e l'app è
-/// un layout da telefono: senza vincolo si stira su tutta la pagina. Su un
-/// telefono il vincolo è inerte (lo schermo è più stretto di 480). `builder`
+/// un layout da telefono: senza vincolo si stira su tutta la pagina. 960 px è
+/// il doppio della colonna storica (480) e lascia aria ai lati sui monitor.
+///
+/// Il vincolo è un `maxWidth`, non una larghezza fissa: su un telefono (o su
+/// una finestra più stretta di 960) è inerte, quindi l'app continua ad
+/// adattarsi alla larghezza reale dello schermo. Non c'è nessun rilevamento di
+/// dispositivo da mantenere: lo fa `ConstrainedBox` da solo. `builder`
 /// avvolge il Navigator, quindi il vincolo vale per tutte le schermate
 /// raggiunte con `Navigator.push`, non solo per la Home.
 Widget _materialAppBuilder(BuildContext context, Widget child) {
@@ -123,7 +128,7 @@ Widget _materialAppBuilder(BuildContext context, Widget child) {
     color: Theme.of(context).colorScheme.surfaceContainerHighest,
     child: Center(
       child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 480),
+        constraints: const BoxConstraints(maxWidth: 960),
         child: child,
       ),
     ),

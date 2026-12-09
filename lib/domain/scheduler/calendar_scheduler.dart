@@ -93,6 +93,12 @@ class CalendarScheduler {
     // calcolati da `periodi_non_lavorativi`. Lo scheduler non ci mette
     // appuntamenti e non ci conta il limite giornaliero.
     Set<DateTime> giorniNonLavorativi = const {},
+    // Predicato sulle singole fasce (filtri Distretto / Zona / Area di
+    // Pianifica). Filtrare solo i medici non basta: un medico può avere fasce
+    // in distretti diversi, e la fascia scelta per la proposta deve essere
+    // quella che rientra nel filtro — non un'altra sua fascia, che farebbe
+    // comparire in lista un indirizzo di un distretto non filtrato.
+    bool Function(FasciaOraria fascia)? fasciaAmmessa,
   }) {
     // === PRE-CALCOLO: raggruppa esistenti e fasce per medicoId UNA SOLA VOLTA ===
     // Senza queste mappe, il codice faceva scan lineari multipli ad ogni
@@ -211,8 +217,14 @@ class CalendarScheduler {
       // 00:00-00:00 domenica usate solo per conservare i dati anagrafici.
       // Non devono mai generare appuntamenti. Se un medico ha SOLO fasce
       // fittizie, viene saltato completamente.
-      final fasceUtilizzabili =
-          fasceMedico.where((f) => !f.isFittizia).toList();
+      //
+      // [fasciaAmmessa] restringe ulteriormente alle fasce che rientrano nei
+      // filtri Distretto / Zona / Area: uno slot trovato su una fascia esclusa
+      // sarebbe un appuntamento in una sede che il filtro non ha chiesto.
+      final fasceUtilizzabili = fasceMedico
+          .where((f) =>
+              !f.isFittizia && (fasciaAmmessa == null || fasciaAmmessa(f)))
+          .toList();
       if (fasceUtilizzabili.isEmpty) continue;
 
       // Difesa contro periodicitaGiorni <= 0 che causerebbe loop infinito

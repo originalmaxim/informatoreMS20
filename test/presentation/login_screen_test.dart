@@ -27,9 +27,9 @@ void main() {
     // La regola di calcolo non deve comparire a schermo.
     expect(find.text(passwordDelGiorno(DateTime.now())), findsNothing);
     expect(find.text('Password'), findsOneWidget);
-    // Il campo utente c'è, precompilato (default "infomsFS").
+    // Il campo utente c'è, precompilato con l'utente fisso e finto.
     expect(find.text('Utente'), findsOneWidget);
-    expect(find.text('infomsFS'), findsOneWidget);
+    expect(find.text('franco.savarese@libero.it'), findsOneWidget);
 
     await tester.enterText(
       campoPassword(),

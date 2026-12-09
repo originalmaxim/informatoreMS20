@@ -2,7 +2,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:informatoreMS20/data/preferences/preferenze_store.dart';
 
 /// Utente predefinito del campo "Utente" nella schermata di accesso.
-const String utentePredefinito = 'infomsFS';
+///
+/// È un utente **finto e fisso** (un indirizzo email): non è un'identità
+/// autenticata, serve solo come chiave delle preferenze. Il campo resta
+/// modificabile, ma chi non lo tocca parte sempre da qui.
+const String utentePredefinito = 'franco.savarese@libero.it';
 
 const String _chiaveUtente = 'utente';
 

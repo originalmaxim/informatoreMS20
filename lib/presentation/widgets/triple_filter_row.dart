@@ -11,15 +11,16 @@ import 'package:informatoreMS20/presentation/providers/stati_selezionati_provide
 import 'package:informatoreMS20/presentation/providers/zone_provider.dart';
 import 'package:informatoreMS20/presentation/providers/zone_selezionate_provider.dart';
 
-/// I tre provider di stato dei filtri Distretto / Zona / Area.
+/// I provider di stato dei filtri Distretto / Zona / Area (+ Stato).
 ///
-/// Un oggetto invece di tre parametri: `TripleFilterRow` ne riceve uno solo,
-/// e le schermate che usano i provider condivisi non devono passarli.
+/// Un oggetto invece di quattro parametri: `TripleFilterRow` ne riceve uno
+/// solo, e le schermate che usano i provider condivisi non devono passarlo.
 class FiltriProviders {
   const FiltriProviders({
     required this.distretti,
     required this.zone,
     required this.aree,
+    this.stati,
   });
 
   /// I provider condivisi (Medici e Gestisci).
@@ -33,6 +34,14 @@ class FiltriProviders {
       distretti;
   final StateNotifierProvider<ZoneSelezionateNotifier, Set<String>> zone;
   final StateNotifierProvider<AreeSelezionateNotifier, Set<String>> aree;
+
+  /// Filtro Stato. `null` = quello condiviso.
+  ///
+  /// Deve stare qui e non essere letto fisso dal provider condiviso: lo
+  /// Storico ha il proprio (di default fatto + annullato) e, senza questo
+  /// campo, una spunta fatta lì finiva per svuotare Gestisci.
+  final StateNotifierProvider<StatiSelezionatiNotifier, Set<StatoCalendario>>?
+      stati;
 }
 
 /// Riga compatta con i filtri Distretti / Zone / Aree (+ Stati, opzionale),
@@ -51,6 +60,8 @@ class TripleFilterRow extends ConsumerWidget {
     this.mostraFiltroStati = false,
     this.statiDisponibili = StatoCalendario.values,
     this.provider,
+    this.mostraFiltroAree = true,
+    this.trailing,
   });
 
   /// Provider dei tre filtri. `null` = quelli condivisi.
@@ -61,6 +72,14 @@ class TripleFilterRow extends ConsumerWidget {
   /// Il filtro per stato ha senso solo dove si mostrano appuntamenti
   /// (Pianifica, Gestisci), non nella lista medici.
   final bool mostraFiltroStati;
+
+  /// Il filtro Area non serve ovunque: lo storico filtra per Distretto e Zona,
+  /// e un terzo campo vuoto occuperebbe spazio senza motivo.
+  final bool mostraFiltroAree;
+
+  /// Campo extra in coda alla stessa riga (lo Storico ci mette l'intervallo
+  /// date). Prende la stessa larghezza degli altri campi.
+  final Widget? trailing;
 
   /// Stati offerti nel dialog del filtro. Pianifica mostra tutti quelli
   /// dell'enum; Gestisci ne passa una lista senza `proposto`, che lì non è
@@ -76,10 +95,11 @@ class TripleFilterRow extends ConsumerWidget {
     final distrettiStato = _providers.distretti;
     final zoneStato = _providers.zone;
     final areeStato = _providers.aree;
+    final statiStato = _providers.stati ?? statiSelezionatiProvider;
     final distrettiSelezionati = ref.watch(distrettiStato);
     final zoneSelezionate = ref.watch(zoneStato);
     final areeSelezionate = ref.watch(areeStato);
-    final statiSelezionati = ref.watch(statiSelezionatiProvider);
+    final statiSelezionati = ref.watch(statiStato);
 
     final filtri = <Widget>[
       _CompactFilterField(
@@ -116,23 +136,24 @@ class TripleFilterRow extends ConsumerWidget {
           onClear: () => ref.read(zoneStato.notifier).clearAll(),
         ),
       ),
-      _CompactFilterField(
-        label: 'Aree',
-        icon: Icons.grid_on_rounded,
-        count: areeSelezionate.length,
-        onTap: () => _showMultiSelectDialog<Area>(
-          context: context,
-          title: 'Seleziona aree',
-          itemsProvider: areaProvider,
-          initialSelected: Set<Object>.from(areeSelezionate),
-          idOf: (a) => a.id,
-          labelOf: (a) => a.nome,
-          onApply: (selected) => ref
-              .read(areeStato.notifier)
-              .replaceAll(selected.cast<String>()),
-          onClear: () => ref.read(areeStato.notifier).clearAll(),
+      if (mostraFiltroAree)
+        _CompactFilterField(
+          label: 'Aree',
+          icon: Icons.grid_on_rounded,
+          count: areeSelezionate.length,
+          onTap: () => _showMultiSelectDialog<Area>(
+            context: context,
+            title: 'Seleziona aree',
+            itemsProvider: areaProvider,
+            initialSelected: Set<Object>.from(areeSelezionate),
+            idOf: (a) => a.id,
+            labelOf: (a) => a.nome,
+            onApply: (selected) => ref
+                .read(areeStato.notifier)
+                .replaceAll(selected.cast<String>()),
+            onClear: () => ref.read(areeStato.notifier).clearAll(),
+          ),
         ),
-      ),
       if (mostraFiltroStati)
         _CompactFilterField(
           label: 'Stato',
@@ -153,12 +174,16 @@ class TripleFilterRow extends ConsumerWidget {
             idOf: (s) => s,
             labelOf: (s) => s.label,
             onApply: (selected) => ref
-                .read(statiSelezionatiProvider.notifier)
+                .read(statiStato.notifier)
                 .replaceAll(selected.cast<StatoCalendario>()),
-            onClear: () => ref.read(statiSelezionatiProvider.notifier).clearAll(),
+            onClear: () => ref.read(statiStato.notifier).clearAll(),
           ),
         ),
     ];
+
+    // Il campo extra (intervallo date) entra in coda: stessa `Expanded`, così
+    // la riga resta una sola.
+    if (trailing != null) filtri.add(trailing!);
 
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),

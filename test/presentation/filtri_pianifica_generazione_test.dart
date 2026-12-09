@@ -3,8 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:informatoreMS20/core/models/calendario_appuntamento.dart';
 import 'package:informatoreMS20/core/models/distretto.dart';
-import 'package:informatoreMS20/core/models/fascia_oraria.dart';
-import 'package:informatoreMS20/core/models/medico.dart';
+import 'package:informatoreMS20/core/models/fascia_oraria.dart';import 'package:informatoreMS20/core/models/medico.dart';
 import 'package:informatoreMS20/data/local/local_store.dart';
 import 'package:informatoreMS20/data/repositories/calendario_repository.dart';
 import 'package:informatoreMS20/presentation/providers/calendario_provider.dart';
@@ -126,6 +125,108 @@ void main() {
     final perArea = (await c2.read(calendarioProvider.future))
         .where((a) => a.stato == StatoCalendario.proposto);
     expect(perArea, isEmpty);
+  });
+
+  test('il filtro vale anche sulla singola fascia: un medico con fasce in '
+      'distretti diversi riceve la proposta solo sulla fascia filtrata',
+      () async {
+    // Caso reale: il medico ha la nr=0 nel distretto 12 e la nr=1 nel 27.
+    // Filtrando il 12 il medico passa (fascia principale), ma la proposta
+    // deve nascere sulla fascia del 12: prima lo scheduler poteva scegliere
+    // la nr=1 (indirizzo del 27) e la card mostrava la sede sbagliata.
+    final m = medico('m1', 'Alfa');
+    final f12 = fascia('f12', 'm1', 'z1', 12); // nr=0
+    final f27 = FasciaOraria(
+      id: 'f27',
+      idMedico: 'm1',
+      nr: 1,
+      minutiInizio: 15 * 60,
+      minutiFine: 18 * 60,
+      distrettoId: 27,
+      zonaId: 'z2',
+    );
+
+    final c = ProviderContainer(
+      overrides: [
+        mediciProvider.overrideWith((ref) async => [m]),
+        fasceOrarieProvider.overrideWith((ref) async => [f12, f27]),
+        distrettoProvider.overrideWith(
+          (ref) async => const [
+            Distretto(codice: 12, nrDistretto: 12, nome: 'Dodici', codiceAsl: 1),
+            Distretto(codice: 27, nrDistretto: 27, nome: 'Ventisette', codiceAsl: 1),
+          ],
+        ),
+        periodiNonLavorativiProvider.overrideWith((ref) async => const []),
+        calendarioRepositoryProvider
+            .overrideWithValue(_RepoAppuntamenti(const [])),
+        maxMediciPerGiornoProvider.overrideWith((ref) => _MaxUno()),
+        distrettiPianificaProvider.overrideWith(
+          (ref) => DistrettiSelezionatiNotifier()..replaceAll({12}),
+        ),
+      ],
+    );
+    addTearDown(c.dispose);
+
+    final proposte = (await c.read(calendarioProvider.future))
+        .where((a) => a.stato == StatoCalendario.proposto)
+        .toList();
+    expect(proposte, isNotEmpty);
+    for (final p in proposte) {
+      expect(p.fasciaOrariaId, 'f12',
+          reason: 'filtro sul 12: nessuna proposta sulla fascia del 27');
+    }
+  });
+
+  test('se la fascia filtrata non è valida quel giorno non si ripiega su '
+      'un\'altra fascia del medico', () async {
+    // La nr=0 (distretto 12) vale solo il lunedì; la nr=1 (distretto 27) tutti
+    // i giorni. Filtrando il 12 in un martedì non c'è una fascia utilizzabile:
+    // meglio nessuna proposta che una nel distretto 27.
+    final m = medico('m1', 'Alfa');
+    final f12 = FasciaOraria(
+      id: 'f12',
+      idMedico: 'm1',
+      nr: 0,
+      minutiInizio: 9 * 60,
+      minutiFine: 12 * 60,
+      distrettoId: 12,
+      zonaId: 'z1',
+      giorniSettimana: const [GiornoSettimana.lunedi],
+    );
+    final f27 = FasciaOraria(
+      id: 'f27',
+      idMedico: 'm1',
+      nr: 1,
+      minutiInizio: 15 * 60,
+      minutiFine: 18 * 60,
+      distrettoId: 27,
+      zonaId: 'z2',
+    );
+
+    final c = ProviderContainer(
+      overrides: [
+        mediciProvider.overrideWith((ref) async => [m]),
+        fasceOrarieProvider.overrideWith((ref) async => [f12, f27]),
+        periodiNonLavorativiProvider.overrideWith((ref) async => const []),
+        calendarioRepositoryProvider
+            .overrideWithValue(_RepoAppuntamenti(const [])),
+        maxMediciPerGiornoProvider.overrideWith((ref) => _MaxUno()),
+        // Un solo giorno: martedì 3 marzo 2026.
+        calendarioRangeProvider.overrideWith(
+          (ref) => CalendarioRangeNotifier()
+            ..setRange(DateTime(2026, 3, 3), DateTime(2026, 3, 3)),
+        ),
+        distrettiPianificaProvider.overrideWith(
+          (ref) => DistrettiSelezionatiNotifier()..replaceAll({12}),
+        ),
+      ],
+    );
+    addTearDown(c.dispose);
+
+    final proposte = (await c.read(calendarioProvider.future))
+        .where((a) => a.stato == StatoCalendario.proposto);
+    expect(proposte, isEmpty,
+        reason: 'la fascia del 27 non è ammessa dal filtro sul 12');
   });
 
   test('i concordati già in tabella restano anche se il medico è escluso '

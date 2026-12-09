@@ -29,9 +29,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   final TextEditingController _passwordCtrl = TextEditingController();
 
   /// Campo utente: non è un'autenticazione, è la chiave con cui si separano le
-  /// preferenze (es. medici per giorno) tra utenti diversi. Parte già
-  /// compilato con l'ultimo utente usato (di default "infomsFS") e resta
-  /// modificabile.
+  /// preferenze (es. medici per giorno) tra utenti diversi. È un utente
+  /// **finto e fisso** ([utentePredefinito]): parte sempre compilato con
+  /// quello, anche se in passato era stato usato un altro nome.
   late final TextEditingController _utenteCtrl;
 
   bool _loading = false;
@@ -47,12 +47,10 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   @override
   void initState() {
     super.initState();
-    // `read` e non `watch`: il valore serve solo a precompilare il campo, che
-    // poi è dell'utente. Leggerlo in `build` ricreerebbe il testo a ogni
-    // ricostruzione, sovrascrivendo quello digitato.
-    _utenteCtrl = TextEditingController(
-      text: ref.read(utenteCorrenteProvider),
-    );
+    // Utente fisso e finto: il campo parte sempre da [utentePredefinito], non
+    // dall'ultimo nome salvato. Chi lo modifica lo vede comunque accettato —
+    // è solo la chiave delle preferenze, non un'autenticazione.
+    _utenteCtrl = TextEditingController(text: utentePredefinito);
   }
 
   @override
@@ -158,7 +156,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
               ),
               const SizedBox(height: 40),
               // Campo utente: chiave delle preferenze, non un'autenticazione.
-              // Precompilato (di default "infomsFS"), modificabile.
+              // Fisso e finto di default ([utentePredefinito]), modificabile.
               TextField(
                 controller: _utenteCtrl,
                 autocorrect: false,

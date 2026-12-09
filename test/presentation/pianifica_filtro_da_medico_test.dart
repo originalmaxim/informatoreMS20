@@ -82,8 +82,9 @@ void main() {
     ]);
   }
 
-  testWidgets('il pulsante apre il popup, le spunte partono vuote e "Filtra" '
-      'imposta solo i criteri spuntati', (tester) async {
+  testWidgets('il pulsante apre il popup, senza filtri attivi le spunte '
+      'partono vuote e "Filtra" imposta solo i criteri spuntati',
+      (tester) async {
     tester.view.physicalSize = const Size(1200, 1600);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.reset);
@@ -128,6 +129,40 @@ void main() {
     expect(c.read(distrettiPianificaProvider), {7});
     expect(c.read(zonePianificaProvider), isEmpty);
     expect(c.read(areePianificaProvider), isEmpty);
+  });
+
+  testWidgets('riaprendo il popup le spunte riflettono i filtri già attivi',
+      (tester) async {
+    tester.view.physicalSize = const Size(1200, 1600);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    final c = container();
+    addTearDown(c.dispose);
+
+    // Un filtro già attivo, come dopo un "Filtra" precedente.
+    c.read(distrettiPianificaProvider.notifier).replaceAll({7});
+    c.read(areePianificaProvider.notifier).replaceAll({'A001'});
+
+    await tester.pumpWidget(UncontrolledProviderScope(
+      container: c,
+      child: const MaterialApp(home: ProssimiAppuntamentiScreen()),
+    ));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byIcon(Icons.filter_alt_outlined));
+    await tester.pumpAndSettle();
+
+    final spunte = {
+      for (final tile in tester.widgetList<CheckboxListTile>(
+        find.byType(CheckboxListTile),
+      ))
+        (tile.title as Text).data: tile.value,
+    };
+    expect(spunte['Distretto'], isTrue);
+    expect(spunte['Area'], isTrue);
+    expect(spunte['Zona'], isFalse,
+        reason: 'zona non era filtrata: deve restare scoperta');
   });
 
   testWidgets('"Indietro" non tocca i filtri', (tester) async {

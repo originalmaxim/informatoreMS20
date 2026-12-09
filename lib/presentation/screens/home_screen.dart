@@ -16,6 +16,7 @@ import 'package:informatoreMS20/presentation/screens/asl_screen.dart';
 import 'package:informatoreMS20/presentation/screens/distretti_screen.dart';
 import 'package:informatoreMS20/presentation/screens/aree_screen.dart';
 import 'package:informatoreMS20/presentation/screens/periodi_non_lavorativi_screen.dart';
+import 'package:informatoreMS20/presentation/screens/storico_full_screen.dart';
 
 class HomeScreen extends ConsumerWidget {
   const HomeScreen({super.key});
@@ -47,7 +48,7 @@ class HomeScreen extends ConsumerWidget {
 /// [versioneApp] con mese, giorno, ora e minuti del momento. Il valore non si
 /// calcola a runtime: è scritto qui, così resta la data della build in cui la
 /// modifica è entrata.
-const String versioneApp = '2.0.12062235';
+const String versioneApp = '2.0.12081334';
 
 class _HomeTitle extends StatelessWidget {
   const _HomeTitle();
@@ -248,7 +249,14 @@ class BottomNavBar extends ConsumerWidget {
               MaterialPageRoute(builder: (_) => const CalendarioMeseScreen()),
             );
             break;
+          // Il quarto tasto è lo Storico (non il Calendario: era un `case 3`
+          // copiato, e il tasto apriva di nuovo il calendario).
           case 3:
+            Navigator.of(context).push(
+              MaterialPageRoute(builder: (_) => const StoricoFullScreen()),
+            );
+            break;
+          case 4:
             Navigator.of(context).push(
               MaterialPageRoute(builder: (_) => const ReportScreen()),
             );
@@ -268,6 +276,12 @@ class BottomNavBar extends ConsumerWidget {
         NavigationDestination(
           icon: Icon(Icons.calendar_today),
           label: 'Calendario',
+        ),
+        // Dopo il Calendario: lo storico è la lettura all'indietro dello stesso
+        // calendario.
+        NavigationDestination(
+          icon: Icon(Icons.history_rounded),
+          label: 'Storico',
         ),
         NavigationDestination(
           icon: Icon(Icons.bar_chart_outlined),
@@ -375,6 +389,11 @@ class AppDrawer extends ConsumerWidget {
                       icon: Icons.calendar_month_rounded,
                       label: 'Calendario',
                       onTap: () => _openScreen(context, const CalendarioMeseScreen()),
+                    ),
+                    _DrawerItem(
+                      icon: Icons.history_rounded,
+                      label: 'Storico appuntamenti',
+                      onTap: () => _openScreen(context, const StoricoFullScreen()),
                     ),
                     _DrawerItem(
                       icon: Icons.bar_chart_rounded,

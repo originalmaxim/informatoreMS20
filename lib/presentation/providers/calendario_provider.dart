@@ -132,6 +132,14 @@ final calendarioProvider = FutureProvider<List<CalendarioAppuntamento>>((ref) as
     maxMediciPerGiorno: maxMedici,
     fasceOrarie: allFasce,
     giorniNonLavorativi: giorniNonLavorativi,
+    // Anche la singola fascia deve rientrare nei filtri, non solo il medico:
+    // un medico può avere fasce in distretti diversi (es. nr=0 nel 12 e nr=1
+    // nel 27). Filtrando solo per medico, lo scheduler avrebbe potuto proporre
+    // lo slot sulla fascia del 27 e la card avrebbe mostrato quell'indirizzo
+    // (e la finestra di dettaglio quella fascia) pur avendo filtrato il 12.
+    fasciaAmmessa: filtri.vuoto
+        ? null
+        : (fascia) => fasciaPassaFiltri(fascia, filtri),
   );
 
   // Merge: righe di tabella e proposte dello scheduler.

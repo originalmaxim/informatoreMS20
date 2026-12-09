@@ -42,6 +42,15 @@ il progetto attivo in una config globale che ha la precedenza su `.firebaserc`,
 quindi senza il flag si rischia di pubblicare su un altro progetto. Non lanciare
 `firebase init hosting`: sovrascrive `firebase.json` e azzera le regole di cache.
 
+### Larghezza dell'app su web
+
+In `lib/main.dart` il `builder` di `MaterialApp` centra l'app in una colonna da
+**960 px** (`ConstrainedBox(maxWidth: 960)`), solo su web. È un `maxWidth`, non
+una larghezza fissa: su un telefono o su una finestra più stretta il vincolo è
+inerte e l'app si adatta alla larghezza reale dello schermo — nessun rilevamento
+di dispositivo da mantenere. Su un monitor da 1920 la colonna lascia metà schermo
+per lato, per questo è centrata su un fondo `surfaceContainerHighest`.
+
 ### Web app installabile (Android/Chrome e iPhone)
 
 Non c'è niente da configurare perché Chrome offra "Installa": lo fa già. E non è
@@ -145,6 +154,14 @@ App Flutter per calendario medico con Riverpod state management. Struttura a lay
   cancellazioni a cascata scritte nell'app.
 - Eliminare un medico richiede quindi che prima non esistano suoi appuntamenti
   né sue fasce. Eliminare una fascia richiede che nessun appuntamento la usi.
+- **Nella scheda Medici il cestino sta in app bar** (in alto a destra), non più
+  sotto "Salva": chiede SEMPRE conferma. La schermata ha un `PopScope` che
+  avvisa ("Modifiche non salvate") se si esce con fasce o anagrafica toccate e
+  non salvate — le fasce nuove hanno id effimero e la foreign key sul medico,
+  quindi non si possono scrivere prima del "Salva" finale. **Il "Salva" è
+  l'unico punto che scrive**: anche la cancellazione di una fascia chiesta
+  durante la sessione (`_fasceDaEliminare`) parte lì, così uscire senza salvare
+  non cancella nulla.
 - "Disattivare" una fascia **non** è una cancellazione: imposta `isFittizia`
   (campo `Disattivata` nell'editor). La fascia resta in tabella, esce dallo
   scheduler, e gli appuntamenti storici che la referenziano continuano a
@@ -213,6 +230,41 @@ App Flutter per calendario medico con Riverpod state management. Struttura a lay
   cerca. L'ordinamento sta nei provider e non nei repository, così vale allo stesso modo per
   l'anagrafica medico, le schermate da menu e i filtri di Pianifica, e `distrettiByAslProvider`
   (unico chiamante che ha bisogno del codice) resta libero di decidere.
+- **Storico appuntamenti** (`storico_full_screen.dart`, dal tasto in alto a destra della card
+  "appuntamenti" della Home, dall'icona `history` in fondo dopo il Calendario e dal drawer):
+  è una **tabella compatta** degli appuntamenti **conclusi** (fatto/annullato), una riga per
+  appuntamento con **orario, medico e zona** e l'intestazione che cambia a ogni giorno. In alto
+  ricerca libera sul medico, poi **una sola riga** con i filtri Distretto / Zona / Stato e, in
+  coda, l'**intervallo date compatto** (`CompactDateRangeField`, default ultimi 30 giorni): è il
+  `trailing` di `TripleFilterRow`, così non occupa una riga a parte. Lo stato è una **lista bianca
+  con default `{fatto, annullato}`**, non "vuoto = nessun filtro": spegnere una spunta deve togliere
+  davvero, e con entrambe spente la lista è vuota. In fondo il totale degli **effettuati** e degli
+  **annullati** (conta i filtrati, gli stessi mostrati). Toccando una riga si apre
+  `mostraAppuntamentoDettaglio(..., statico: true)`: la finestra di Gestisci in **sola lettura**,
+  senza "Conferma"/"Annulla appuntamento"/"Effettuato" e con data/ora/annotazioni non modificabili.
+  - I filtri sono **propri** (`distrettiStoricoProvider`, `zoneStoricoProvider`, `statiStoricoProvider`
+    in `filtri_storico_provider.dart`), come quelli di Pianifica: una scelta nello storico non deve
+    toccare Gestisci. `FiltriProviders` ha anche un campo `stati` (default = provider condiviso)
+    proprio per questo; senza, il filtro Stato dello storico finiva per svuotare Gestisci.
+  - Il filtro Area non è mostrato (`mostraFiltroAree: false`): lo storico filtra solo per
+    distretto e zona.
+- **Export Excel medici e fasce: NON è nell'app**, è lo script Python
+  `scripts/supabase/export_medici_fasce.py` (lanciato a mano, con `.env`). Il pulsante è stato
+  tolto dalla scheda Medici e l'`EsportaMediciFasceUseCase` Dart è stato eliminato: non
+  reintrodurlo nell'app. Il foglio ha una riga **per fascia** (anagrafica del medico ripetuta),
+  colonne `Medico disattivato`/`Fascia disattivata` come `SI`/`NO`, **ID Medico** e **ID Fascia**
+  in fondo (chiavi per un UPDATE), intestazione bloccata e bande alternate al cambio medico. La
+  **specializzazione non è esportata**; l'ordine è: Medico, Nr. Distretto, Distretto, Zona, Area,
+  Struttura, Indirizzo, Medico disattivato, Fascia nr/inizio/fine, Giorni, Fascia disattivata,
+  Periodicità, Annotazioni, Telefono, Prodotti, Durata, ID Medico, ID Fascia. **Nr. Distretto**
+  (`distretti.nrDistretto`) precede il nome del distretto. **Distretto e Area sono il nome
+  breve** (`distretti.nome`, `aree."Nome"`), non la descrizione estesa; se il nome è vuoto si
+  usa la descrizione, e i ritorni a capo nel nome diventano spazi. Un medico senza fasce ha
+  comunque una riga. Lo script esporta **tutti** i medici, disattivati compresi.
+- **L'export di Pianifica resta nell'app** (icona `file_download` in `ProssimiAppuntamentiScreen`,
+  `EsportaAppuntamentiUseCase`). Su web il pulsante è protetto da `esportazioneInCorsoProvider`:
+  senza, due tocchi ravvicinati (il pulsante restava toccabile finché il dialog non si disegnava)
+  facevano partire due `FileSaver.saveFile` e quindi **due download identici**.
 - **Filtri di Pianifica e generazione**: in Pianifica i filtri Distretto/Zone/Aree vivono nei provider
   **propri** (`distrettiPianificaProvider`, `zonePianificaProvider`, `areePianificaProvider` in
   `filtri_pianifica_provider.dart`) e `calendarioProvider` li usa per limitare i medici passati allo
@@ -225,14 +277,21 @@ App Flutter per calendario medico con Riverpod state management. Struttura a lay
   sceglie il gruppo; il default sono i provider condivisi.
 - **Filtro da una riga di Pianifica**: il pulsante filtro su ogni card (`azioneFiltro` di
   `AppuntamentoRigaCompatta`) apre "Filtra solo quelli :" con distretto/area/zona della fascia
-  principale del medico toccato, **tutti inizialmente scoperti** (il dialog serve a scegliere quali
-  criteri usare; "Spunta tutto" li accende tutti in un tocco). "Filtra" scrive negli **stessi**
-  provider di `TripleFilterRow` (`*PianificaProvider`), quindi è identico ai combo in alto e
-  rigenera lo scheduler; "Togli filtri" svuota i tre provider e torna alla lista non filtrata;
-  "Indietro" non tocca nulla. Le anagrafiche vanno lette con `watch` dentro il dialog: al tocco
-  possono essere ancora in caricamento, e i nomi risolti una volta resterebbero "Non disponibile".
-  Il pulsante è dentro l'`Align` della card con `heightFactor: 1` (senza, la card si gonfia
-  all'altezza disponibile).
+  **dell'appuntamento toccato** (non della principale del medico: un medico può avere fasce in
+  distretti diversi, e filtrare dalla card del 12 deve proporre il 12), con le spunte che partono
+  **dallo stato dei filtri già attivi** (riaprendo il popup si vede cosa è in uso; "Spunta tutto"
+  li accende tutti in un tocco). "Filtra" scrive negli **stessi** provider di `TripleFilterRow`
+  (`*PianificaProvider`), quindi è identico ai combo in alto e rigenera lo scheduler; "Togli
+  filtri" svuota i tre provider e torna alla lista non filtrata; "Indietro" non tocca nulla.
+  Le anagrafiche vanno lette con `watch` dentro il dialog: al tocco possono essere ancora in
+  caricamento, e i nomi risolti una volta resterebbero "Non disponibile". Il pulsante è dentro
+  l'`Align` della card con `heightFactor: 1` (senza, la card si gonfia all'altezza disponibile).
+  **Il filtro vale anche sulla singola fascia, non solo sul medico**: `calendarioProvider` passa
+  a `CalendarScheduler.genera` il predicato `fasciaAmmessa` (`fasciaPassaFiltri`), così lo slot
+  nasce solo su una fascia che rientra nel filtro — altrimenti un medico con nr=0 nel 12 e nr=1
+  nel 27 comparirebbe in lista con l'indirizzo del 27 pur avendo filtrato il 12 (e la finestra di
+  dettaglio mostrerebbe quella fascia). Se nessuna fascia ammessa è valida quel giorno, il medico
+  non riceve proposta: meglio nessuna riga che una nella sede sbagliata.
 - **Prossima e ultima visita** (`prossimeVisiteProvider`, `ultimeVisiteProvider`): la prossima è
   **solo** un concordato/confermato **futuro** (i proposti e la stima "ultimo fatto + periodicità"
   non contano: se non c'è un accordo la casella resta vuota). L'ultima è il `fatto` più recente
@@ -295,7 +354,8 @@ flutter build web
 ```
 
 Test: `test/presentation/filtri_pianifica_generazione_test.dart` (regressione: i filtri di Pianifica
-limitano i medici passati allo scheduler; i concordati restano),
+limitano i medici passati allo scheduler e anche la singola fascia su cui nasce la proposta — un
+medico con fasce in distretti diversi riceve solo quella filtrata; i concordati restano),
 `test/presentation/filtri_pianifica_gruppo_test.dart` (regressione: i filtri di Pianifica non toccano
 Gestisci), `test/presentation/ordinamento_alfabetico_test.dart` (regressione: distretti, zone e aree in
 ordine alfabetico, e il prossimo codice area resta il massimo numerico),
@@ -322,13 +382,17 @@ anima via la card solo se la conferma è positiva),
 `test/presentation/medico_edit_fasce_refetch_test.dart` (regressione: la scheda
 medico segue il refetch delle fasce — una modifica salvata si vede subito alla
 riapertura, e una modifica non salvata non viene sovrascritta dal refetch),
+`test/presentation/medico_edit_elimina_e_uscita_test.dart` (regressione: il cestino
+sta in app bar e chiede conferma; uscire con fasce o anagrafica modificate e non
+salvate chiede conferma, uscire senza modifiche no),
 `test/presentation/medico_disattivato_test.dart` (regressione: un medico
 disattivato non è proposto in Pianifica né selezionabile per un nuovo
 appuntamento, ma i suoi appuntamenti esistenti restano; un medico attivo con
 sole fasce disattive non è proposto ma resta selezionabile),
 `test/presentation/pianifica_filtro_da_medico_test.dart` (regressione: il pulsante filtro su una
-riga di Pianifica apre il popup; le scelte partono scoperte, "Filtra" imposta i soli criteri
-spuntati, "Spunta tutto" li accende tutti, "Togli filtri" svuota i filtri, "Indietro" non li tocca),
+riga di Pianifica apre il popup; le spunte partono dallo stato dei filtri attivi, "Filtra" imposta
+i soli criteri spuntati, "Spunta tutto" li accende tutti, "Togli filtri" svuota i filtri, "Indietro"
+non li tocca),
 `test/presentation/riga_appuntamento_filtro_layout_test.dart` (regressione: la card resta compatta
 sotto i 96px anche col pulsante filtro, a 360px),
 `test/presentation/medici_list_riga_test.dart` (regressione: riga `Distr./Zona` senza
@@ -345,7 +409,11 @@ apre il nuovo appuntamento sul giorno selezionato),
 `test/presentation/appuntamento_dettaglio_test.dart` (regressione: la finestradi dettaglio mostra fascia/medico/zona/distretto; "Annulla appuntamento" chiede
 archivia o sposta, "Effettuato" chiede se prefissare; il vecchio appuntamento
 cambia stato **solo** dopo che la scheda nuova è stata confermata; le
-annotazioni dell'appuntamento si salvano distinte da quelle del medico).
+annotazioni dell'appuntamento si salvano distinte da quelle del medico),
+`test/presentation/storico_full_screen_test.dart` (regressione: lo storico mostra
+solo i conclusi nel range di default di 30 giorni, una riga per appuntamento con
+intestazione di giorno, totale effettuati/annullati coerente con i filtri; la
+ricerca filtra per medico; toccare una riga apre il dettaglio in sola lettura).
 
 Smoke test end-to-end contro il backend reale (login anonimo, HomeScreen, Pianifica;
 non scrive dati). Solo desktop/mobile: `integration_test` non supporta il web.

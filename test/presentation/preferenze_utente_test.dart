@@ -56,7 +56,7 @@ void main() {
     expect(store.leggi('infomsFS:mediciPerGiorno'), '6');
   });
 
-  test('l\'utente di default è infomsFS e resta salvato', () {
+  test('l\'utente di default è l\'indirizzo fisso e resta salvato', () {
     final store = PreferenzeMemoria();
     final container = ProviderContainer(
       overrides: [preferenzeStoreProvider.overrideWithValue(store)],
@@ -64,7 +64,7 @@ void main() {
     addTearDown(container.dispose);
 
     expect(container.read(utenteCorrenteProvider), utentePredefinito);
-    expect(utentePredefinito, 'infomsFS');
+    expect(utentePredefinito, 'franco.savarese@libero.it');
 
     container.read(utenteCorrenteProvider.notifier).imposta('  ');
     // Un nome vuoto ricade sul predefinito: la chiave non è mai ''.

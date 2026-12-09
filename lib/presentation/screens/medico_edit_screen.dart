@@ -45,6 +45,21 @@ class _MedicoEditScreenState extends ConsumerState<MedicoEditScreen> {
   /// ancora salvato: da quel momento un refetch non deve sovrascrivere.
   bool _modificheLocali = false;
 
+  /// Anagrafica al momento dell'apertura, per capire se l'utente ha toccato
+  /// qualcosa. Le fasce hanno il loro flag ([_modificheLocali]); questi campi
+  /// sono tutti quelli del form che il "Salva" finale scrive.
+  late final Map<String, Object?> _anagraficaIniziale;
+
+  /// true quando il salvataggio è andato a buon fine: da lì l'uscita è libera
+  /// e non si chiede conferma.
+  bool _salvato = false;
+
+  /// Id delle fasce già in tabella che l'utente ha tolto dalla lista: la
+  /// DELETE parte al "Salva" finale, insieme al resto. Una fascia nuova
+  /// (id effimero, mai scritta) non entra qui: togliendola non c'è nulla da
+  /// cancellare.
+  final Set<String> _fasceDaEliminare = {};
+
   /// Stato dello switch "Medico disattivato". Letto una volta in `initState`
   /// e poi pilotato dal form: fa parte dell'anagrafica salvata con `_salva`.
   late bool _disattivato;
@@ -61,10 +76,61 @@ class _MedicoEditScreenState extends ConsumerState<MedicoEditScreen> {
     _selectedSpecializzazioneId = m?.specializzazioneId;
     _disattivato = m?.disattivato ?? false;
     _fasce = []; // Verranno caricate nel build
+    _anagraficaIniziale = _istantaneaAnagrafica();
+
+    // Ogni modifica a un campo di testo conta come "da salvare": così uscendo
+    // senza premere "Salva" si chiede conferma anche per l'anagrafica, non
+    // solo per le fasce.
+    for (final ctrl in [
+      _nomeCtrl,
+      _periodicitaCtrl,
+      _annotazioniCtrl,
+      _telefonoCtrl,
+      _prodottiCtrl,
+    ]) {
+      ctrl.addListener(_suModificaAnagrafica);
+    }
+  }
+
+  /// Stato attuale dei campi del form che `_salva` scrive.
+  Map<String, Object?> _istantaneaAnagrafica() => {
+        'nome': _nomeCtrl.text,
+        'periodicita': _periodicitaCtrl.text,
+        'annotazioni': _annotazioniCtrl.text,
+        'telefono': _telefonoCtrl.text,
+        'prodotti': _prodottiCtrl.text,
+        'specializzazione': _selectedSpecializzazioneId,
+        'disattivato': _disattivato,
+      };
+
+  /// true se l'utente ha modificato qualcosa che il "Salva" finale deve
+  /// ancora scrivere (fasce oppure anagrafica).
+  bool _haModificheNonSalvate() {
+    if (_salvato) return false;
+    if (_modificheLocali) return true;
+    final attuale = _istantaneaAnagrafica();
+    return _anagraficaIniziale.entries.any(
+      (e) => attuale[e.key] != e.value,
+    );
+  }
+
+  void _suModificaAnagrafica() {
+    // Solo per ridisegnare: `PopScope` rilegge `_haModificheNonSalvate()` a
+    // ogni build, e il flag non è uno stato a sé.
+    if (mounted) setState(() {});
   }
 
   @override
   void dispose() {
+    for (final ctrl in [
+      _nomeCtrl,
+      _periodicitaCtrl,
+      _annotazioniCtrl,
+      _telefonoCtrl,
+      _prodottiCtrl,
+    ]) {
+      ctrl.removeListener(_suModificaAnagrafica);
+    }
     _nomeCtrl.dispose();
     _periodicitaCtrl.dispose();
     _annotazioniCtrl.dispose();
@@ -119,149 +185,161 @@ class _MedicoEditScreenState extends ConsumerState<MedicoEditScreen> {
       print('ERRORE fasceOrarieMedicoProvider: ${fasceAsync.error}');
     }
 
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(widget.medico == null ? 'Nuovo Medico' : 'Modifica Medico'),
-        centerTitle: true,
-      ),
-      body: Form(
-        key: _formKey,
-        child: ListView(
-          padding: const EdgeInsets.all(16),
-          children: [
-            TextFormField(
-              controller: _nomeCtrl,
-              decoration: const InputDecoration(labelText: 'Nome'),
-              validator: (v) => v?.isEmpty ?? true ? 'Campo obbligatorio' : null,
-            ),
-            const SizedBox(height: 16),
-            specializzazioniAsync.when(
-              data: (specializzazioni) {
-                // Verifica che il valore selezionato esista nella lista
-                final validValue = _selectedSpecializzazioneId != null &&
-                    specializzazioni.any((s) => s.id == _selectedSpecializzazioneId)
-                    ? _selectedSpecializzazioneId
-                    : null;
-
-                if (specializzazioni.isEmpty) {
-                  return Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Text(
-                        'Nessuna specializzazione disponibile',
-                        style: TextStyle(color: Colors.red),
-                      ),
-                      const SizedBox(height: 8),
-                      OutlinedButton.icon(
-                        onPressed: () {
-                          Navigator.of(context).push(
-                            MaterialPageRoute(
-                              builder: (_) => const SpecializzazioniScreen(),
-                            ),
-                          );
-                        },
-                        icon: const Icon(Icons.add),
-                        label: const Text('Aggiungi specializzazioni'),
-                      ),
-                    ],
-                  );
-                }
-
-                return DropdownButtonFormField<String>(
-                  value: validValue,
-                  decoration: const InputDecoration(labelText: 'Specializzazione'),
-                  items: specializzazioni.map((s) => DropdownMenuItem(
-                        value: s.id,
-                        child: Row(
-                          children: [
-                            Icon(s.icona, size: 18, color: Theme.of(context).colorScheme.primary),
-                            const SizedBox(width: 8),
-                            Text(s.nome),
-                          ],
-                        ),
-                      )).toList(),
-                  onChanged: (v) {
-                    if (v != null) {
-                      setState(() {
-                        _selectedSpecializzazioneId = v;
-                      });
-                    }
-                  },
-                  validator: (v) => v == null ? 'Seleziona una specializzazione' : null,
-                );
-              },
-              loading: () => const LinearProgressIndicator(),
-              error: (_, __) => const SizedBox.shrink(),
-            ),
-            const SizedBox(height: 16),
-            // Periodicità e switch sulla stessa riga: due controlli brevi, due
-            // righe intere sarebbero spazio sprecato in verticale.
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.center,
-              children: [
-                Expanded(
-                  child: TextFormField(
-                    controller: _periodicitaCtrl,
-                    decoration: const InputDecoration(
-                      labelText: 'Periodicità (giorni)',
-                      isDense: true,
-                    ),
-                    keyboardType: TextInputType.number,
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Flexible(
-                  child: SwitchListTile(
-                    contentPadding: const EdgeInsets.only(left: 4),
-                    dense: true,
-                    title: const Text(
-                      'Medico disattivato',
-                      style: TextStyle(fontSize: 13),
-                    ),
-                    value: _disattivato,
-                    onChanged: (v) => setState(() => _disattivato = v),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 16),
-            TextFormField(
-              controller: _annotazioniCtrl,
-              decoration: const InputDecoration(labelText: 'Annotazioni'),
-            ),
-            const SizedBox(height: 8),
-            TextFormField(
-              controller: _telefonoCtrl,
-              decoration: const InputDecoration(
-                labelText: 'Telefono',
-                hintText: 'Più numeri con annotazioni libere',
-                prefixIcon: Icon(Icons.phone_rounded),
-              ),
-              keyboardType: TextInputType.multiline,
-              maxLines: null,
-              minLines: 1,
-            ),
-            const SizedBox(height: 8),
-            TextFormField(
-              controller: _prodottiCtrl,
-              decoration: const InputDecoration(labelText: 'Prodotti'),
-            ),
-            const SizedBox(height: 16),
-            _buildFasceSection(distrettiAsync),
-            const SizedBox(height: 24),
-            ElevatedButton(
-              onPressed: _salva,
-              child: Text(widget.medico == null ? 'Aggiungi Medico' : 'Salva Modifiche'),
-            ),
-            if (widget.medico != null) ...[
-              const SizedBox(height: 12),
-              OutlinedButton(
+    return PopScope(
+      // Uscendo con modifiche non salvate (fasce aggiunte/modificate/eliminate
+      // o anagrafica toccata) si chiede conferma: il "Salva" finale è l'unico
+      // punto che scrive, quindi tornare indietro senza di lui perde tutto in
+      // silenzio.
+      canPop: !_haModificheNonSalvate(),
+      onPopInvokedWithResult: (didPop, _) async {
+        if (didPop) return;
+        await _confermaUscita();
+      },
+      child: Scaffold(
+        appBar: AppBar(
+          title: Text(widget.medico == null ? 'Nuovo Medico' : 'Modifica Medico'),
+          centerTitle: true,
+          actions: [
+            if (widget.medico != null)
+              IconButton(
+                icon: const Icon(Icons.delete_outline),
+                color: Colors.red,
+                tooltip: 'Elimina medico',
                 onPressed: _elimina,
-                style: OutlinedButton.styleFrom(foregroundColor: Colors.red),
-                child: const Text('Elimina Medico'),
+              ),
+          ],
+        ),
+        body: Form(
+          key: _formKey,
+          child: ListView(
+            padding: const EdgeInsets.all(16),
+            children: [
+              TextFormField(
+                controller: _nomeCtrl,
+                decoration: const InputDecoration(labelText: 'Nome'),
+                validator: (v) => v?.isEmpty ?? true ? 'Campo obbligatorio' : null,
+              ),
+              const SizedBox(height: 16),
+              specializzazioniAsync.when(
+                data: (specializzazioni) {
+                  // Verifica che il valore selezionato esista nella lista
+                  final validValue = _selectedSpecializzazioneId != null &&
+                      specializzazioni.any((s) => s.id == _selectedSpecializzazioneId)
+                      ? _selectedSpecializzazioneId
+                      : null;
+
+                  if (specializzazioni.isEmpty) {
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text(
+                          'Nessuna specializzazione disponibile',
+                          style: TextStyle(color: Colors.red),
+                        ),
+                        const SizedBox(height: 8),
+                        OutlinedButton.icon(
+                          onPressed: () {
+                            Navigator.of(context).push(
+                              MaterialPageRoute(
+                                builder: (_) => const SpecializzazioniScreen(),
+                              ),
+                            );
+                          },
+                          icon: const Icon(Icons.add),
+                          label: const Text('Aggiungi specializzazioni'),
+                        ),
+                      ],
+                    );
+                  }
+
+                  return DropdownButtonFormField<String>(
+                    value: validValue,
+                    decoration: const InputDecoration(labelText: 'Specializzazione'),
+                    items: specializzazioni.map((s) => DropdownMenuItem(
+                          value: s.id,
+                          child: Row(
+                            children: [
+                              Icon(s.icona, size: 18, color: Theme.of(context).colorScheme.primary),
+                              const SizedBox(width: 8),
+                              Text(s.nome),
+                            ],
+                          ),
+                        )).toList(),
+                    onChanged: (v) {
+                      if (v != null) {
+                        setState(() {
+                          _selectedSpecializzazioneId = v;
+                        });
+                      }
+                    },
+                    validator: (v) => v == null ? 'Seleziona una specializzazione' : null,
+                  );
+                },
+                loading: () => const LinearProgressIndicator(),
+                error: (_, __) => const SizedBox.shrink(),
+              ),
+              const SizedBox(height: 16),
+              // Periodicità e switch sulla stessa riga: due controlli brevi, due
+              // righe intere sarebbero spazio sprecato in verticale.
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: [
+                  Expanded(
+                    child: TextFormField(
+                      controller: _periodicitaCtrl,
+                      decoration: const InputDecoration(
+                        labelText: 'Periodicità (giorni)',
+                        isDense: true,
+                      ),
+                      keyboardType: TextInputType.number,
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Flexible(
+                    child: SwitchListTile(
+                      contentPadding: const EdgeInsets.only(left: 4),
+                      dense: true,
+                      title: const Text(
+                        'Medico disattivato',
+                        style: TextStyle(fontSize: 13),
+                      ),
+                      value: _disattivato,
+                      onChanged: (v) => setState(() => _disattivato = v),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 16),
+              TextFormField(
+                controller: _annotazioniCtrl,
+                decoration: const InputDecoration(labelText: 'Annotazioni'),
+              ),
+              const SizedBox(height: 8),
+              TextFormField(
+                controller: _telefonoCtrl,
+                decoration: const InputDecoration(
+                  labelText: 'Telefono',
+                  hintText: 'Più numeri con annotazioni libere',
+                  prefixIcon: Icon(Icons.phone_rounded),
+                ),
+                keyboardType: TextInputType.multiline,
+                maxLines: null,
+                minLines: 1,
+              ),
+              const SizedBox(height: 8),
+              TextFormField(
+                controller: _prodottiCtrl,
+                decoration: const InputDecoration(labelText: 'Prodotti'),
+              ),
+              const SizedBox(height: 16),
+              _buildFasceSection(distrettiAsync),
+              const SizedBox(height: 24),
+              ElevatedButton(
+                onPressed: _salva,
+                child: Text(widget.medico == null ? 'Aggiungi Medico' : 'Salva Modifiche'),
               ),
             ],
-          ],
+          ),
         ),
       ),
     );
@@ -376,19 +454,17 @@ class _MedicoEditScreenState extends ConsumerState<MedicoEditScreen> {
                     icon: const Icon(Icons.delete, color: Colors.red),
                     tooltip: 'Elimina fascia',
                     onPressed: () async {
-                      final fasciaId = fascia.id;
-                      if (fasciaId == null) return;
-
-                      // Conferma prima di toccare la tabella: il tasto è
-                      // accanto a "Modifica" e una fascia cancellata per sbaglio
-                      // non si recupera.
+                      // Conferma SEMPRE: il tasto è accanto a "Modifica" e una
+                      // fascia cancellata per sbaglio non si recupera.
                       final conferma = await showDialog<bool>(
                         context: context,
                         builder: (ctx) => AlertDialog(
                           title: const Text('Elimina fascia oraria'),
                           content: Text(
                             'Vuoi eliminare la fascia '
-                            '${fascia.inizio.formatTime()} – ${fascia.fine.formatTime()}?',
+                            '${fascia.inizio.formatTime()} – ${fascia.fine.formatTime()}?\n\n'
+                            'La cancellazione viene scritta in tabella al '
+                            'salvataggio del medico.',
                           ),
                           actions: [
                             TextButton(
@@ -407,28 +483,19 @@ class _MedicoEditScreenState extends ConsumerState<MedicoEditScreen> {
                       );
                       if (conferma != true || !mounted) return;
 
-                      try {
-                        // Cancellazione fisica: se ci sono appuntamenti
-                        // collegati il database la rifiuta (foreign key) e la
-                        // fascia resta. Per toglierla solo dallo schedulatore
-                        // si usa il flag "disattivata" (isFittizia).
-                        await ref.read(eliminaFasciaOrariaProvider)(fasciaId);
-                        if (mounted) {
-                          setState(() {
-                            _fasce.removeAt(index);
-                            _modificheLocali = true;
-                          });
-                        }
-                      } on DataException catch (e) {
-                        if (!mounted) return;
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(
-                            content: Text(e.message),
-                            backgroundColor:
-                                Theme.of(context).colorScheme.error,
-                          ),
-                        );
-                      }
+                      // La fascia esce dalla lista locale: la DELETE fisica
+                      // parte al "Salva" finale, insieme al resto. Così il
+                      // salvataggio resta l'unico punto che scrive, e uscire
+                      // senza salvare non cancella niente (il PopScope avvisa).
+                      // Se ci sono appuntamenti collegati è il database a
+                      // rifiutare (foreign key); per toglierla solo dallo
+                      // schedulatore si usa il flag "Disattivata" (isFittizia).
+                      final fasciaId = fascia.id;
+                      setState(() {
+                        _fasce.removeAt(index);
+                        _modificheLocali = true;
+                        if (fasciaId != null) _fasceDaEliminare.add(fasciaId);
+                      });
                     },
                   ),
                 ],
@@ -1114,6 +1181,40 @@ class _MedicoEditScreenState extends ConsumerState<MedicoEditScreen> {
     }
   }
 
+  /// Chiede conferma quando si esce dalla scheda con modifiche non salvate.
+  ///
+  /// Le fasce di un medico nuovo hanno un id effimero e una foreign key sul
+  /// medico: non si possono scrivere prima del "Salva" finale, quindi restano
+  /// in memoria fino a quel momento. Lo stesso vale per l'anagrafica. Senza
+  /// questo avviso, tornare indietro perderebbe tutto senza dirlo.
+  Future<void> _confermaUscita() async {
+    final esci = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Modifiche non salvate'),
+        content: const Text(
+          'Hai modifiche non salvate: fasce orarie e anagrafica del medico '
+          'verranno scritte solo premendo "Salva".\n\n'
+          'Vuoi uscire senza salvare?',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Continua a modificare'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            style: TextButton.styleFrom(foregroundColor: Colors.red),
+            child: const Text('Esci senza salvare'),
+          ),
+        ],
+      ),
+    );
+    if (esci == true && mounted) {
+      Navigator.of(context).pop();
+    }
+  }
+
   Future<void> _salva() async {
     if (!_formKey.currentState!.validate()) return;
 
@@ -1150,6 +1251,16 @@ class _MedicoEditScreenState extends ConsumerState<MedicoEditScreen> {
         final fasciaResult = await ref.read(salvaFasciaOrariaProvider)(fasciaConId);
         tuttoSincronizzato = tuttoSincronizzato && fasciaResult.synced;
       }
+
+      // Cancellazioni richieste durante la sessione: partono ORA, dopo il
+      // medico e le altre fasce, così l'ordine resta coerente. Una fascia con
+      // appuntamenti collegati viene rifiutata dal database (foreign key) e
+      // l'errore risale: nessuna cancellazione a cascata scritta nell'app.
+      for (final id in _fasceDaEliminare) {
+        final result = await ref.read(eliminaFasciaOrariaProvider)(id);
+        tuttoSincronizzato = tuttoSincronizzato && result.synced;
+      }
+      _fasceDaEliminare.clear();
     } on DataException catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
@@ -1162,8 +1273,9 @@ class _MedicoEditScreenState extends ConsumerState<MedicoEditScreen> {
     }
 
     // Le modifiche locali sono state scritte: da qui in poi una consegna del
-    // server può (e deve) tornare a pilotare la lista.
+    // server può (e deve) tornare a pilotare la lista, e l'uscita è libera.
     _modificheLocali = false;
+    _salvato = true;
 
     // Rilegge le fasce PRIMA di chiudere la schermata.
     //
@@ -1202,6 +1314,12 @@ class _MedicoEditScreenState extends ConsumerState<MedicoEditScreen> {
     }
   }
 
+  /// Elimina il medico (icona cestino in alto a destra).
+  ///
+  /// Chiede SEMPRE conferma prima di toccare la tabella: l'icona è in app bar
+  /// e un tocco per sbaglio non deve cancellare nulla. Se restano appuntamenti
+  /// o fasce collegate è il database a rifiutare (foreign key `ON DELETE
+  /// RESTRICT`) e l'errore risale all'utente.
   Future<void> _elimina() async {
     if (widget.medico == null) return;
 
@@ -1245,6 +1363,9 @@ class _MedicoEditScreenState extends ConsumerState<MedicoEditScreen> {
       await ref.read(medicoRepositoryProvider).delete(widget.medico!.id);
       ref.invalidate(mediciProvider);
       if (!mounted) return;
+      // Il medico non esiste più: uscire senza la conferma "modifiche non
+      // salvate" (che non avrebbe più nulla da salvare).
+      _salvato = true;
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Medico eliminato')),
       );

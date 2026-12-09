@@ -48,10 +48,10 @@ ORDER = [
 
 COLUMNS = {
     "asl": ["codice", "descrizione"],
-    "distretti": ["codice", "nrDistretto", "descrizione", "codiceAsl"],
+    "distretti": ["codice", "nrDistretto", "nome", "descrizione", "codiceAsl"],
     "zone": ["id", "nome", "coloreHex"],
     "specializzazioni": ["id", "nome", "icona"],
-    "aree": ["id", "Area"],
+    "aree": ["id", "Nome", "Area"],
     "medici": [
         "id",
         "nome",
@@ -165,6 +165,9 @@ def normalize(table: str, doc_id: str, data: dict, ctx: dict):
         return {
             "codice": codice,
             "nrDistretto": as_int(data.get("nrDistretto"), codice),
+            # `nome` e `descrizione` sono colonne distinte: il nome breve è
+            # facoltativo (default = descrizione) e non deve andare perso.
+            "nome": as_text(data.get("nome"), "") or "",
             "descrizione": as_text(data.get("descrizione"), "") or "",
             "codiceAsl": as_int(data.get("codiceAsl"), 0),
         }
@@ -184,8 +187,10 @@ def normalize(table: str, doc_id: str, data: dict, ctx: dict):
         }
 
     if table == "aree":
-        nome = as_text(data.get("Area")) or as_text(data.get("nome")) or ""
-        return {"id": doc_id, "Area": nome}
+        descrizione = as_text(data.get("Area")) or ""
+        # `Nome` è il nome breve, distinto dalla descrizione `Area`.
+        nome = as_text(data.get("Nome")) or descrizione
+        return {"id": doc_id, "Nome": nome, "Area": descrizione or nome}
 
     if table == "medici":
         # Compatibilità con i vecchi documenti che avevano il nome della

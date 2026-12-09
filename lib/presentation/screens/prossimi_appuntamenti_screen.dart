@@ -18,6 +18,16 @@ import 'package:informatoreMS20/presentation/widgets/triple_filter_row.dart';
 import 'package:informatoreMS20/domain/usecases/esporta_appuntamenti_usecase.dart';
 import 'package:file_saver/file_saver.dart';
 
+/// true mentre un'esportazione Excel è in corso.
+///
+/// Serve a impedire il **doppio download**: su web `FileSaver` scarica con un
+/// click su un'ancora, ma il pulsante resta toccabile finché il dialog di
+/// caricamento non è disegnato. Due tocchi ravvicinati facevano partire due
+/// esportazioni e quindi due file identici. Il flag è un provider (non uno
+/// stato locale) così vale anche se la schermata viene ricostruita nel
+/// frattempo.
+final esportazioneInCorsoProvider = StateProvider<bool>((ref) => false);
+
 class ProssimiAppuntamentiScreen extends ConsumerWidget {
   const ProssimiAppuntamentiScreen({super.key});
 
@@ -57,33 +67,43 @@ class ProssimiAppuntamentiScreen extends ConsumerWidget {
             },
           ),
           IconButton(
-            icon: const Icon(Icons.file_download),
+            icon: ref.watch(esportazioneInCorsoProvider)
+                ? const SizedBox(
+                    width: 20,
+                    height: 20,
+                    child: CircularProgressIndicator(strokeWidth: 2.4),
+                  )
+                : const Icon(Icons.file_download),
             tooltip: 'Esporta in Excel',
-            onPressed: () {
-              // Non esportare una lista vuota per un caricamento in corso o in
-              // errore: sarebbe un file incompleto senza alcun avviso.
-              final async = ref.read(calendarioProvider);
-              if (!async.hasValue) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(
-                    content: Text(
-                      async.hasError
-                          ? 'Impossibile esportare: ${async.error}'
-                          : 'Attendere il caricamento del calendario prima di esportare.',
-                    ),
-                    backgroundColor: Theme.of(context).colorScheme.error,
-                  ),
-                );
-                return;
-              }
-              _esportaExcel(
-                context,
-                ref,
-                async.requireValue,
-                filtri.zone,
-                zonaPerMedico,
-              );
-            },
+            // Disabilitato mentre l'esportazione è in corso: è la difesa
+            // contro il doppio download su web.
+            onPressed: ref.watch(esportazioneInCorsoProvider)
+                ? null
+                : () {
+                    // Non esportare una lista vuota per un caricamento in corso
+                    // o in errore: sarebbe un file incompleto senza avviso.
+                    final async = ref.read(calendarioProvider);
+                    if (!async.hasValue) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(
+                          content: Text(
+                            async.hasError
+                                ? 'Impossibile esportare: ${async.error}'
+                                : 'Attendere il caricamento del calendario prima di esportare.',
+                          ),
+                          backgroundColor: Theme.of(context).colorScheme.error,
+                        ),
+                      );
+                      return;
+                    }
+                    _esportaExcel(
+                      context,
+                      ref,
+                      async.requireValue,
+                      filtri.zone,
+                      zonaPerMedico,
+                    );
+                  },
           ),
         ],
       ),
@@ -180,7 +200,7 @@ class ProssimiAppuntamentiScreen extends ConsumerWidget {
                       onPressed: () => _apriFiltroDaMedico(
                         context,
                         ref,
-                        app.medicoId,
+                        app,
                       ),
                     ),
                   );
@@ -298,19 +318,28 @@ class ProssimiAppuntamentiScreen extends ConsumerWidget {
   }
 
   /// Apre il popup "Filtra solo quelli" per il medico toccato, con distretto,
-  /// zona e area della sua fascia principale già selezionati.
+  /// zona e area della fascia **dell'appuntamento** già selezionati.
   ///
   /// Non è un filtro di vista: scrive negli stessi provider di
   /// [TripleFilterRow] (`distrettiPianificaProvider` ecc.), quindi
   /// `calendarioProvider` rigenera e i posti di `maxMediciPerGiorno` si
   /// distribuiscono solo tra i medici che passano — esattamente come toccare i
   /// tre combo in cima.
+  ///
+  /// La fascia è quella della riga toccata, non la principale del medico: con
+  /// due fasce in distretti diversi, filtrare dalla card del distretto 12 deve
+  /// proporre il 12, non il 27.
   Future<void> _apriFiltroDaMedico(
     BuildContext context,
     WidgetRef ref,
-    String medicoId,
+    CalendarioAppuntamento app,
   ) async {
-    final fascia = ref.read(fasciaPrincipaleProvider)[medicoId];
+    // Prima la fascia dell'appuntamento; se la riga non ne ha una (dato
+    // vecchio), la principale del medico come ripiego.
+    final fascia = (app.fasciaOrariaId != null
+            ? ref.read(fasciaByIdProvider)[app.fasciaOrariaId]
+            : null) ??
+        ref.read(fasciaPrincipaleProvider)[app.medicoId];
     if (fascia == null) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
@@ -475,13 +504,21 @@ class ProssimiAppuntamentiScreen extends ConsumerWidget {
   }
 
   /// Esporta gli appuntamenti in un file Excel.
-  void _esportaExcel(
+  ///
+  /// Il flag [esportazioneInCorsoProvider] si alza subito (prima di qualunque
+  /// `await`) e si abbassa in `finally`: è quello che impedisce al secondo
+  /// tocco di avviare una seconda esportazione e quindi un secondo download.
+  Future<void> _esportaExcel(
     BuildContext context,
     WidgetRef ref,
     List<CalendarioAppuntamento> appuntamenti,
     Set<String> zoneSelezionate,
     Map<String, String> zonaPerMedico,
   ) async {
+    // Secondo tocco arrivato prima che il pulsante si disabiliti: si ignora.
+    if (ref.read(esportazioneInCorsoProvider)) return;
+    ref.read(esportazioneInCorsoProvider.notifier).state = true;
+
     // Filtra gli appuntamenti non conclusi
     final filtrati =
         zoneSelezionate.isEmpty
@@ -501,6 +538,7 @@ class ProssimiAppuntamentiScreen extends ConsumerWidget {
           });
 
     if (filtrati.isEmpty) {
+      ref.read(esportazioneInCorsoProvider.notifier).state = false;
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Nessun appuntamento da esportare')),
       );
@@ -574,16 +612,22 @@ class ProssimiAppuntamentiScreen extends ConsumerWidget {
           ),
         );
       }
+    } finally {
+      // Sempre, anche su errore: senza, il pulsante resterebbe disabilitato
+      // per sempre e l'utente non potrebbe più esportare.
+      ref.read(esportazioneInCorsoProvider.notifier).state = false;
     }
   }
 }
 
 /// Popup "Filtra solo quelli" aperto dal pulsante su una riga di Pianifica.
 ///
-/// Mostra distretto, area e zona della fascia principale del medico toccato,
-/// ognuno con una spunta accesa. "Filtra" restituisce l'insieme dei campi
-/// spuntati; chi lo chiama li scrive nei provider dei filtri, che fanno
-/// rigenerare lo scheduler. "Indietro" restituisce null: restano com'erano.
+/// Mostra distretto, area e zona della fascia principale del medico toccato.
+/// Le spunte partono dallo **stato dei filtri già attivi**: riaprendo il popup
+/// si vede quali criteri sono in uso invece di trovarli tutti scoperti.
+/// "Filtra" restituisce l'insieme dei campi spuntati; chi lo chiama li scrive
+/// nei provider dei filtri, che fanno rigenerare lo scheduler. "Indietro"
+/// restituisce null: restano com'erano.
 ///
 /// Legge le anagrafiche con `watch` (e non con un `read` all'apertura): al
 /// momento del tocco distretto/zona/area possono essere ancora in caricamento,
@@ -601,12 +645,23 @@ class _FiltroDaMedicoDialog extends ConsumerStatefulWidget {
 
 class _FiltroDaMedicoDialogState
     extends ConsumerState<_FiltroDaMedicoDialog> {
-  // Si parte TUTTI scoperti: il dialog serve a dire quali dei tre criteri
-  // usare, e scoperto = non filtra. Chi vuole riprodurre il medico ne spunta
-  // uno o più; "Tutti" li spunta in un colpo.
+  // Si parte dallo stato dei filtri già attivi, così riaprendo il popup su
+  // un'altra riga si vede subito quali criteri sono in uso invece di trovare
+  // tutto scoperto. Il popup serve a dire quali dei tre criteri usare:
+  // scoperto = non filtra, spuntato = filtra sul valore della fascia mostrata.
   bool _distretto = false;
   bool _zona = false;
   bool _area = false;
+
+  @override
+  void initState() {
+    super.initState();
+    // `read` e non `watch`: è lo stato al momento dell'apertura, poi le
+    // spunte sono locali (l'utente le cambia e "Filtra"/"Indietro" decidono).
+    _distretto = ref.read(distrettiPianificaProvider).isNotEmpty;
+    _zona = ref.read(zonePianificaProvider).isNotEmpty;
+    _area = ref.read(areePianificaProvider).isNotEmpty;
+  }
 
   @override
   Widget build(BuildContext context) {

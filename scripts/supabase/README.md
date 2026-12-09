@@ -21,6 +21,7 @@ Questa cartella contiene i due script per:
 | `add_medici_disattivato.sql` | Aggiunge `medici.disattivato` a un database esistente (SQL Editor). |
 | `add_annotazioni.sql` | Aggiunge `calendario_appuntamenti.annotazioni` a un database esistente. |
 | `add_periodi_non_lavorativi.sql` | Aggiunge la tabella `periodi_non_lavorativi` a un database esistente. |
+| `export_medici_fasce.py` | Esporta medici e fasce in Excel (una riga per fascia, ID in fondo). |
 
 ## 1. Preparazione
 
@@ -105,6 +106,37 @@ Ordine di importazione (FK-safe):
 asl → distretti → zone → specializzazioni → aree → medici → fasceOrarie
 → calendario_appuntamenti
 ```
+
+## Esportazione medici e fasce in Excel
+
+```powershell
+python export_medici_fasce.py
+python export_medici_fasce.py --output mio_file.xlsx
+```
+
+Genera un foglio `Medici` con **una riga per fascia** (un medico con più fasce
+compare più volte, anagrafica ripetuta) e un medico senza fasce ha comunque una
+riga. L'ultima riga chiude con **ID Medico** e **ID Fascia**, le chiavi per un
+UPDATE del database dal foglio.
+
+Colonne: `Medico | Nr. Distretto | Distretto | Zona | Area | Struttura |
+Indirizzo | Medico disattivato | Fascia nr | Fascia inizio | Fascia fine |
+Giorni | Fascia disattivata | Periodicità | Annotazioni medico | Telefono |
+Prodotti | Durata visita | ID Medico | ID Fascia`. La **specializzazione non è
+esportata**.
+
+Per **Distretto** e **Area** il foglio riporta il **nome** (il nome breve
+mostrato in liste e filtri), non la descrizione estesa: sono due colonne
+distinte in tabella (`distretti.nome`/`descrizione`, `aree."Nome"/"Area"`).
+Se il nome è vuoto si usa la descrizione come riserva, come fa l'app
+(`Distretto.etichetta`, `Area.etichetta`). I ritorni a capo nei nomi
+(`"CASERTA\nCAIAZZO"`) diventano spazi singoli. **Nr. Distretto** è il numero
+del distretto (`distretti.nrDistretto`) e precede il nome, così si leggono
+insieme (`41 | FRATTA`).
+
+Formattazione: intestazione in grassetto su sfondo, **prima riga bloccata**,
+**bande alternate al cambio di medico**, larghezze di colonna ragionate.
+Le fasce soft-deleted (`deleted = true`) sono escluse, come nell'app.
 
 ## Note e limiti
 

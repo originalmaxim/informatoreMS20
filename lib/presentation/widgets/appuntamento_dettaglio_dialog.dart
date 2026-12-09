@@ -37,6 +37,10 @@ import 'package:informatoreMS20/presentation/providers/zone_provider.dart';
 /// [dataVuota] apre la finestra con la data da scegliere: serve alla nuova
 /// scheda proposta dopo un "Effettuato", dove si prefissa una visita futura e
 /// la vecchia data non ha senso.
+///
+/// [statico] apre la finestra in **sola lettura**: niente "Conferma", "Annulla
+/// appuntamento" né "Effettuato", e data/ora/annotazioni non modificabili. È
+/// l'uso dello Storico, dove un appuntamento concluso si guarda e basta.
 Future<bool> mostraAppuntamentoDettaglio(
   BuildContext context,
   WidgetRef ref, {
@@ -46,6 +50,7 @@ Future<bool> mostraAppuntamentoDettaglio(
   bool mostraAzioniStato = true,
   bool nuovo = false,
   bool dataVuota = false,
+  bool statico = false,
   String messaggioConferma = 'Appuntamento aggiornato',
 }) async {
   // Presi dall'host prima di aprire la finestra: dopo `Navigator.pop` il
@@ -108,6 +113,7 @@ Future<bool> mostraAppuntamentoDettaglio(
     mostraAzioniStato: mostraAzioniStato,
     nuovo: nuovo,
     dataVuota: dataVuota,
+    statico: statico,
     messenger: messenger,
   );
   if (esito == null) return false;
@@ -171,6 +177,7 @@ Future<bool> mostraAppuntamentoDettaglio(
         mostraAzioniStato: false,
         nuovo: true,
         dataVuota: prefissa,
+        statico: false,
         messenger: messenger,
       );
       if (esitoNuovo == null ||
@@ -274,6 +281,7 @@ Future<_EsitoDettaglio?> _apriFinestra(
   required bool mostraAzioniStato,
   required bool nuovo,
   required bool dataVuota,
+  required bool statico,
   required ScaffoldMessengerState messenger,
 }) {
   var dataScelta = dataVuota ? null : app.soloData;
@@ -332,6 +340,7 @@ Future<_EsitoDettaglio?> _apriFinestra(
             );
 
             Future<void> selezionaData() async {
+              if (statico) return;
               final picked = await showDatePicker(
                 context: dialogContext,
                 initialDate: dataScelta ?? DateTime.now(),
@@ -347,6 +356,7 @@ Future<_EsitoDettaglio?> _apriFinestra(
             }
 
             Future<void> selezionaOra() async {
+              if (statico) return;
               final picked = await showTimePicker(
                 context: dialogContext,
                 initialTime: oraScelta,
@@ -626,14 +636,16 @@ Future<_EsitoDettaglio?> _apriFinestra(
                                 children: [
                                   Expanded(
                                     child: InkWell(
-                                      onTap: selezionaData,
+                                      onTap: statico ? null : selezionaData,
                                       borderRadius: BorderRadius.circular(4),
                                       child: InputDecorator(
                                         decoration: InputDecoration(
                                           labelText: 'Data',
-                                          suffixIcon: const Icon(
-                                            Icons.calendar_today,
-                                          ),
+                                          suffixIcon: statico
+                                              ? null
+                                              : const Icon(
+                                                  Icons.calendar_today,
+                                                ),
                                           isDense: true,
                                           errorText: dataScelta == null
                                               ? 'Da scegliere'
@@ -649,12 +661,16 @@ Future<_EsitoDettaglio?> _apriFinestra(
                                   const SizedBox(width: 12),
                                   Expanded(
                                     child: InkWell(
-                                      onTap: selezionaOra,
+                                      onTap: statico ? null : selezionaOra,
                                       borderRadius: BorderRadius.circular(4),
                                       child: InputDecorator(
-                                        decoration: const InputDecoration(
+                                        decoration: InputDecoration(
                                           labelText: 'Ora',
-                                          suffixIcon: Icon(Icons.access_time),
+                                          suffixIcon: statico
+                                              ? null
+                                              : const Icon(
+                                                  Icons.access_time,
+                                                ),
                                           isDense: true,
                                         ),
                                         child: Text(oraScelta.formatTime()),
@@ -679,20 +695,39 @@ Future<_EsitoDettaglio?> _apriFinestra(
                               ),
                               const SizedBox(height: 4),
                               intestazione('Annotazioni appuntamento'),
-                              TextFormField(
-                                initialValue: annotazioniText,
-                                minLines: 1,
-                                maxLines: 4,
-                                keyboardType: TextInputType.multiline,
-                                onChanged: (v) => annotazioniText = v,
-                                decoration: const InputDecoration(
-                                  hintText:
-                                      'Nota per questa visita (facoltativa)',
-                                  border: OutlineInputBorder(),
-                                  prefixIcon: Icon(Icons.edit_note_rounded),
-                                  isDense: true,
+                              if (statico)
+                                // Sola lettura: il testo si vede ma non si
+                                // tocca. Un campo vuoto non deve far pensare a
+                                // un dato mancante, quindi lo si dice.
+                                Text(
+                                  annotazioniText.trim().isEmpty
+                                      ? 'Nessuna annotazione'
+                                      : annotazioniText,
+                                  style: TextStyle(
+                                    fontSize: 14,
+                                    color: annotazioniText.trim().isEmpty
+                                        ? cs.onSurfaceVariant
+                                        : cs.onSurface,
+                                    fontStyle: annotazioniText.trim().isEmpty
+                                        ? FontStyle.italic
+                                        : null,
+                                  ),
+                                )
+                              else
+                                TextFormField(
+                                  initialValue: annotazioniText,
+                                  minLines: 1,
+                                  maxLines: 4,
+                                  keyboardType: TextInputType.multiline,
+                                  onChanged: (v) => annotazioniText = v,
+                                  decoration: const InputDecoration(
+                                    hintText:
+                                        'Nota per questa visita (facoltativa)',
+                                    border: OutlineInputBorder(),
+                                    prefixIcon: Icon(Icons.edit_note_rounded),
+                                    isDense: true,
+                                  ),
                                 ),
-                              ),
                               const SizedBox(height: 16),
                               intestazione('Fascia e luogo'),
                               if (fascia == null)
@@ -740,35 +775,48 @@ Future<_EsitoDettaglio?> _apriFinestra(
                           spacing: 8,
                           runSpacing: 8,
                           children: [
-                            TextButton(
-                              onPressed: () => Navigator.pop(
-                                dialogContext,
-                                esito(_AzioneDettaglio.indietro),
-                              ),
-                              child: const Text('Indietro'),
-                            ),
-                            if (mostraAzioniStato) ...[
-                              OutlinedButton.icon(
-                                style: OutlinedButton.styleFrom(
-                                  foregroundColor: Colors.red.shade700,
+                            if (statico)
+                              // Sola lettura: nessuna azione che scriva. Un
+                              // solo pulsante, così non c'è un "Conferma" che
+                              // sembra salvare qualcosa che non si può cambiare.
+                              FilledButton(
+                                onPressed: () => Navigator.pop(
+                                  dialogContext,
+                                  esito(_AzioneDettaglio.indietro),
                                 ),
-                                onPressed: chiediAnnulla,
-                                icon: const Icon(Icons.cancel, size: 18),
-                                label: const Text('Annulla appuntamento'),
-                              ),
-                              OutlinedButton.icon(
-                                style: OutlinedButton.styleFrom(
-                                  foregroundColor: Colors.green.shade700,
+                                child: const Text('Chiudi'),
+                              )
+                            else ...[
+                              TextButton(
+                                onPressed: () => Navigator.pop(
+                                  dialogContext,
+                                  esito(_AzioneDettaglio.indietro),
                                 ),
-                                onPressed: chiediEffettuato,
-                                icon: const Icon(Icons.check, size: 18),
-                                label: const Text('Effettuato'),
+                                child: const Text('Indietro'),
+                              ),
+                              if (mostraAzioniStato) ...[
+                                OutlinedButton.icon(
+                                  style: OutlinedButton.styleFrom(
+                                    foregroundColor: Colors.red.shade700,
+                                  ),
+                                  onPressed: chiediAnnulla,
+                                  icon: const Icon(Icons.cancel, size: 18),
+                                  label: const Text('Annulla appuntamento'),
+                                ),
+                                OutlinedButton.icon(
+                                  style: OutlinedButton.styleFrom(
+                                    foregroundColor: Colors.green.shade700,
+                                  ),
+                                  onPressed: chiediEffettuato,
+                                  icon: const Icon(Icons.check, size: 18),
+                                  label: const Text('Effettuato'),
+                                ),
+                              ],
+                              ElevatedButton(
+                                onPressed: conferma,
+                                child: const Text('Conferma'),
                               ),
                             ],
-                            ElevatedButton(
-                              onPressed: conferma,
-                              child: const Text('Conferma'),
-                            ),
                           ],
                         ),
                       ),

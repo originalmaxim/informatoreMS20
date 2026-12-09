@@ -52,6 +52,7 @@ CREATE_STATEMENTS = [
     create table if not exists public.distretti (
       "codice"      integer primary key,
       "nrDistretto" integer not null,
+      "nome"        text not null default '',
       "descrizione" text not null,
       "codiceAsl"   integer not null,
       {UPDATED_AT_DDL}
@@ -76,6 +77,7 @@ CREATE_STATEMENTS = [
     f"""
     create table if not exists public.aree (
       "id"        text primary key,
+      "Nome"      text not null default '',
       "Area"      text not null,
       {UPDATED_AT_DDL}
     )
@@ -333,6 +335,14 @@ def add_column_statements() -> list[str]:
         # per un nuovo appuntamento. Distinto da `fasceOrarie.isFittizia`.
         'alter table public."medici" '
         'add column if not exists "disattivato" boolean not null default false',
+        # Nome breve, distinto dalla descrizione estesa. L'app li scrive
+        # entrambi dagli editor (distretti, aree), ma la DDL iniziale non le
+        # prevedeva: senza queste righe un database creato da zero nascerebbe
+        # senza le colonne e il primo upsert verrebbe rifiutato da PostgREST.
+        'alter table public."distretti" '
+        'add column if not exists "nome" text not null default \'\'',
+        'alter table public."aree" '
+        'add column if not exists "Nome" text not null default \'\'',
     ]
 
 
