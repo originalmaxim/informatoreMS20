@@ -41,6 +41,12 @@ import 'package:informatoreMS20/presentation/providers/zone_provider.dart';
 /// [statico] apre la finestra in **sola lettura**: niente "Conferma", "Annulla
 /// appuntamento" né "Effettuato", e data/ora/annotazioni non modificabili. È
 /// l'uso dello Storico, dove un appuntamento concluso si guarda e basta.
+///
+/// Un appuntamento già **`fatto`** è in sola lettura anche fuori dallo Storico,
+/// qualsiasi sia la schermata che apre la scheda: non si riporta ad
+/// "annullato", non si ri-segna come effettuato e non si cambiano i dati.
+/// Resta solo "Indietro" (più la X in alto). La cancellazione fisica non è in
+/// questa scheda: resta dove sta (swipe nelle liste).
 Future<bool> mostraAppuntamentoDettaglio(
   BuildContext context,
   WidgetRef ref, {
@@ -288,6 +294,12 @@ Future<_EsitoDettaglio?> _apriFinestra(
   var oraScelta = TimeOfDay.fromDateTime(app.data);
   var annotazioniText = app.annotazioni ?? '';
 
+  // "Fatto" è storia: niente modifiche e niente cambio di stato. Si guarda e
+  // basta, come nello Storico. `statico` (Storico) resta una sola lettura a
+  // prescindere; `fatto` vale in qualunque schermata.
+  final solaLettura = statico || app.stato == StatoCalendario.fatto;
+  final soloIndietro = app.stato == StatoCalendario.fatto;
+
   return showDialog<_EsitoDettaglio>(
     context: context,
     builder: (dialogContext) {
@@ -340,7 +352,7 @@ Future<_EsitoDettaglio?> _apriFinestra(
             );
 
             Future<void> selezionaData() async {
-              if (statico) return;
+              if (solaLettura) return;
               final picked = await showDatePicker(
                 context: dialogContext,
                 initialDate: dataScelta ?? DateTime.now(),
@@ -356,7 +368,7 @@ Future<_EsitoDettaglio?> _apriFinestra(
             }
 
             Future<void> selezionaOra() async {
-              if (statico) return;
+              if (solaLettura) return;
               final picked = await showTimePicker(
                 context: dialogContext,
                 initialTime: oraScelta,
@@ -651,12 +663,12 @@ Future<_EsitoDettaglio?> _apriFinestra(
                                 children: [
                                   Expanded(
                                     child: InkWell(
-                                      onTap: statico ? null : selezionaData,
+                                      onTap: solaLettura ? null : selezionaData,
                                       borderRadius: BorderRadius.circular(4),
                                       child: InputDecorator(
                                         decoration: InputDecoration(
                                           labelText: 'Data',
-                                          suffixIcon: statico
+                                          suffixIcon: solaLettura
                                               ? null
                                               : const Icon(
                                                   Icons.calendar_today,
@@ -676,12 +688,12 @@ Future<_EsitoDettaglio?> _apriFinestra(
                                   const SizedBox(width: 12),
                                   Expanded(
                                     child: InkWell(
-                                      onTap: statico ? null : selezionaOra,
+                                      onTap: solaLettura ? null : selezionaOra,
                                       borderRadius: BorderRadius.circular(4),
                                       child: InputDecorator(
                                         decoration: InputDecoration(
                                           labelText: 'Ora',
-                                          suffixIcon: statico
+                                          suffixIcon: solaLettura
                                               ? null
                                               : const Icon(
                                                   Icons.access_time,
@@ -710,7 +722,7 @@ Future<_EsitoDettaglio?> _apriFinestra(
                               ),
                               const SizedBox(height: 4),
                               intestazione('Annotazioni appuntamento'),
-                              if (statico)
+                              if (solaLettura)
                                 // Sola lettura: il testo si vede ma non si
                                 // tocca. Un campo vuoto non deve far pensare a
                                 // un dato mancante, quindi lo si dice.
@@ -800,6 +812,17 @@ Future<_EsitoDettaglio?> _apriFinestra(
                                   esito(_AzioneDettaglio.indietro),
                                 ),
                                 child: const Text('Chiudi'),
+                              )
+                            else if (soloIndietro)
+                              // Già fatto: niente "Annulla appuntamento",
+                              // niente "Effettuato", niente "Conferma". Anche
+                              // se la schermata chiamante non è lo Storico.
+                              FilledButton(
+                                onPressed: () => Navigator.pop(
+                                  dialogContext,
+                                  esito(_AzioneDettaglio.indietro),
+                                ),
+                                child: const Text('Indietro'),
                               )
                             else ...[
                               TextButton(

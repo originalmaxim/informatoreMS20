@@ -15,6 +15,7 @@ import 'package:informatoreMS20/presentation/providers/medici_provider.dart';
 import 'package:informatoreMS20/presentation/providers/specializzazione_provider.dart';
 import 'package:informatoreMS20/presentation/providers/zone_provider.dart';
 import 'package:informatoreMS20/presentation/screens/prossimi_appuntamenti_screen.dart';
+import 'package:informatoreMS20/presentation/widgets/appuntamento_dettaglio_dialog.dart';
 import 'package:informatoreMS20/presentation/widgets/appuntamento_riga.dart';
 
 /// Finestra di dettaglio aperta da Pianifica toccando un appuntamento.
@@ -394,5 +395,72 @@ void main() {
 
     expect(salvati.single.annotazioni, isNull,
         reason: 'gli spazi non devono diventare una nota');
+  });
+
+  testWidgets('un appuntamento fatto è storia: solo "Indietro" e nessun '
+      'campo modificabile', (tester) async {
+    tester.view.physicalSize = const Size(500, 1600);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    final fatto = app(
+      StatoCalendario.fatto,
+      annotazioni: 'Portare referto della scorsa visita',
+    );
+
+    // Lo Storico non c'entra: la sola lettura vale anche in una schermata
+    // "normale" (qui nessun `statico: true`).
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          mediciProvider.overrideWith((ref) async => [medico]),
+          fasceOrarieProvider.overrideWith((ref) async => [fascia]),
+          distrettoProvider.overrideWith((ref) async => const [distretto]),
+          zoneProvider.overrideWith((ref) async => const [zona]),
+          specializzazioneProvider.overrideWith(
+            (ref) async => const [specializzazione],
+          ),
+        ],
+        child: MaterialApp(
+          home: Consumer(
+            builder: (context, ref, _) => Scaffold(
+              body: Center(
+                child: ElevatedButton(
+                  onPressed: () async {
+                    await mostraAppuntamentoDettaglio(
+                      context,
+                      ref,
+                      app: fatto,
+                      medico: medico,
+                    );
+                  },
+                  child: const Text('apri'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('apri'));
+    await tester.pumpAndSettle();
+
+    // Nessun tasto che scriva o cambi stato: solo "Indietro" (la X in alto ha
+    // lo stesso significato).
+    expect(find.text('Indietro'), findsOneWidget);
+    expect(find.text('Conferma'), findsNothing);
+    expect(find.text('Effettuato'), findsNothing);
+    expect(find.text('Annulla appuntamento'), findsNothing);
+
+    // Data, ora e annotazioni non sono campi ma testo: non si modificano.
+    expect(find.byType(TextFormField), findsNothing);
+    expect(find.text('Portare referto della scorsa visita'), findsOneWidget);
+
+    // "Indietro" chiude e basta.
+    await tester.tap(find.text('Indietro'));
+    await tester.pumpAndSettle();
+    expect(find.text('Portare referto della scorsa visita'), findsNothing);
+    expect(find.text('apri'), findsOneWidget);
   });
 }

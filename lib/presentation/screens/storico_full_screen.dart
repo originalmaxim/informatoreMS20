@@ -33,7 +33,8 @@ enum OrdinamentoStorico {
 /// ogni giorno, pensata per scorrere un giornale di molte visite. Toccando una
 /// riga si apre la finestra di dettaglio condivisa **in sola lettura**. In
 /// fondo il totale: quanti effettuati, quanti annullati e quanti
-/// concordati/confermati (una voce sola).
+/// concordati/confermati (una voce sola, etichetta "Prossimi" per stare su una
+/// riga sola a 414px).
 ///
 /// Filtri propri ([distrettiStoricoProvider] ecc.): una selezione qui non tocca
 /// Pianifica né Gestisci.
@@ -438,7 +439,10 @@ class _StoricoFullScreenState extends ConsumerState<StoricoFullScreen> {
             _TotaleVoce(
               icona: Icons.handshake_rounded,
               colore: Colors.teal.shade700,
-              etichetta: 'Concordati/Confermati',
+              // "Prossimi" invece di "Concordati/Confermati": l'etichetta
+              // lunga non entra sulla stessa riga degli altri due totali a
+              // 414px (iPhone 11).
+              etichetta: 'Prossimi',
               valore: concordati,
               key: const Key('totale-concordati'),
             ),

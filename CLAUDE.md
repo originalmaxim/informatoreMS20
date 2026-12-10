@@ -454,8 +454,11 @@ giorno non apre il dialog, la lista usa la riga compatta di Gestisci e il "+"
 apre il nuovo appuntamento sul giorno selezionato),
 `test/presentation/appuntamento_dettaglio_test.dart` (regressione: la finestradi dettaglio mostra fascia/medico/zona/distretto; "Annulla appuntamento" chiede
 archivia o sposta, "Effettuato" chiede se prefissare; il vecchio appuntamento
-cambia stato **solo** dopo che la scheda nuova è stata confermata; le
-annotazioni dell'appuntamento si salvano distinte da quelle del medico),
+cambia stato **solo** dopo che la scheda nuova è stata confermata; un
+appuntamento **`fatto` si apre in sola lettura** (solo «Indietro»: niente
+"Annulla appuntamento", "Effettuato", "Conferma" né modifica di data/ora/
+annotazioni, in qualunque schermata — la cancellazione fisica resta lo swipe
+nelle liste); le annotazioni dell'appuntamento si salvano distinte da quelle del medico),
 `test/presentation/storico_full_screen_test.dart` (regressione: lo storico mostra
 solo i conclusi nel range di default di 30 giorni, una riga per appuntamento con
 intestazione di giorno, totale effettuati/annullati/concordati-confermati coerente

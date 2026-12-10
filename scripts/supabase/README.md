@@ -21,7 +21,9 @@ Questa cartella contiene i due script per:
 | `add_medici_disattivato.sql` | Aggiunge `medici.disattivato` a un database esistente (SQL Editor). |
 | `add_annotazioni.sql` | Aggiunge `calendario_appuntamenti.annotazioni` a un database esistente. |
 | `add_periodi_non_lavorativi.sql` | Aggiunge la tabella `periodi_non_lavorativi` a un database esistente. |
+| `add_catalogo_prodotti.sql` | Aggiunge il catalogo (`categorie`, `prodotti`, `attributi`, `varianti`) a un database esistente. |
 | `export_medici_fasce.py` | Esporta medici e fasce in Excel (una riga per fascia, ID in fondo). |
+| `import_catalogo.py` | Importa il catalogo Aquavis (`catalogo.json`) in `categorie`, `prodotti`, `attributi`, `varianti`. |
 
 ## 1. Preparazione
 
@@ -60,7 +62,8 @@ python create_tables.py
 Crea (o aggiorna) queste tabelle:
 
 `asl`, `distretti`, `zone`, `specializzazioni`, `aree`, `medici`,
-`fasceOrarie`, `calendario_appuntamenti`.
+`fasceOrarie`, `calendario_appuntamenti`, `periodi_non_lavorativi`,
+`configurazioni`, `categorie`, `prodotti`, `attributi`, `varianti`.
 
 Le tabelle dismesse `appuntamenti` e `storico_appuntamenti` (usate solo dal dead
 code rimosso dall'app) vengono eliminate con un `drop table if exists`, così
@@ -137,6 +140,27 @@ insieme (`41 | FRATTA`).
 Formattazione: intestazione in grassetto su sfondo, **prima riga bloccata**,
 **bande alternate al cambio di medico**, larghezze di colonna ragionate.
 Le fasce soft-deleted (`deleted = true`) sono escluse, come nell'app.
+
+## Import del catalogo prodotti
+
+```powershell
+cd scripts/supabase
+python import_catalogo.py --dry-run     # analizza il JSON, non scrive
+python import_catalogo.py               # importa su Supabase (da .env)
+python import_catalogo.py --file "C:\percorso\catalogo.json"
+```
+
+Richiede che il catalogo sia già stato creato con `add_catalogo_prodotti.sql`.
+Mappa `categorie_menu` -> `categorie`; ogni prodotto -> una riga di `prodotti`
+(`prezzo_listino` -> `listini`, `in_offerta` -> `offerta`, prima immagine ->
+`urlfoto`/`pathFoto`); `attributi` del prodotto -> `attributi` + una riga di
+`varianti` per ogni valore. Idempotente: prodotti in upsert per id, varianti
+del prodotto cancellate e reinserite. Gli SKU che contengono "natale" (anche
+minuscolo) sono saltati. I prodotti senza una categoria corrispondente
+finiscono nella categoria **"senza categoria"**, creata dallo script se non
+esiste. Lo script adegua da solo le larghezze delle colonne
+che il catalogo reale supera (`prodotti.nome` -> text, `attributi.nome`/
+`varianti.attrib` -> varchar(20), `varianti.valore` -> varchar(100)).
 
 ## Note e limiti
 

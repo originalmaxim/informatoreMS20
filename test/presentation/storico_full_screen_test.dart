@@ -1,4 +1,7 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -23,6 +26,35 @@ import 'package:informatoreMS20/presentation/screens/storico_full_screen.dart';
 /// Distretto/Zona/Stato (default fatto+annullato), una riga per appuntamento
 /// con intestazione di giorno, e il totale effettuati/annullati in fondo.
 void main() {
+  /// I test Flutter usano di default il font Ahem, in cui **ogni carattere è
+  /// largo un em**: le misure sarebbero circa il doppio di quelle reali. Per un
+  /// controllo di layout a 414px serve Roboto, quindi lo si carica dai font
+  /// del SDK quando `FLUTTER_ROOT` è disponibile (lo imposta `flutter test`).
+  /// Restituisce false se i font non si trovano.
+  Future<bool> caricaRoboto() async {
+    final root = Platform.environment['FLUTTER_ROOT'];
+    if (root == null) return false;
+    final dir = Directory('$root/bin/cache/artifacts/material_fonts');
+    final loader = FontLoader('Roboto');
+    var caricato = false;
+    for (final nome in const [
+      'roboto-regular.ttf',
+      'roboto-medium.ttf',
+      'roboto-bold.ttf',
+    ]) {
+      final file = File('${dir.path}/$nome');
+      if (file.existsSync()) {
+        loader.addFont(
+          Future.value(ByteData.sublistView(file.readAsBytesSync())),
+        );
+        caricato = true;
+      }
+    }
+    if (!caricato) return false;
+    await loader.load();
+    return true;
+  }
+
   final medico = Medico(
     id: 'm1',
     nome: 'Rossi',
@@ -341,5 +373,36 @@ void main() {
         '${dataVisita.day.toString().padLeft(2, '0')}/'
         '${dataVisita.month.toString().padLeft(2, '0')}';
     expect(find.text(etichettaData), findsOneWidget);
+  });
+
+  testWidgets('a 414px (iPhone 11) i tre totali stanno su una riga sola',
+      (tester) async {
+    if (!await caricaRoboto()) {
+      markTestSkipped(
+        'Roboto non disponibile (FLUTTER_ROOT assente): senza il font reale '
+        'Ahem falserebbe le misure.',
+      );
+      return;
+    }
+    tester.view.physicalSize = const Size(414, 896);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+    final c = container();
+    addTearDown(c.dispose);
+    await apri(tester, c);
+
+    // L'etichetta corta del terzo totale.
+    expect(find.text('Prossimi'), findsOneWidget);
+
+    final effettuati =
+        tester.getCenter(find.byKey(const Key('totale-effettuati')));
+    final annullati =
+        tester.getCenter(find.byKey(const Key('totale-annullati')));
+    final prossimi =
+        tester.getCenter(find.byKey(const Key('totale-concordati')));
+    expect(annullati.dy, moreOrLessEquals(effettuati.dy, epsilon: 0.5),
+        reason: 'Annullati è sulla stessa riga di Effettuati');
+    expect(prossimi.dy, moreOrLessEquals(effettuati.dy, epsilon: 0.5),
+        reason: 'Prossimi è sulla stessa riga degli altri due totali');
   });
 }
