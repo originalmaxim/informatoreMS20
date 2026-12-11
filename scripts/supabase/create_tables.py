@@ -91,6 +91,7 @@ CREATE_STATEMENTS = [
       "calendarioAppuntamentoId"  text,
       "annotazioni"               text,
       "telefono"                  text,
+      "email"                     text,
       "prodotti"                  text,
       "disattivato"               boolean not null default false,
       {UPDATED_AT_DDL}
@@ -409,6 +410,10 @@ def add_column_statements() -> list[str]:
         # per un nuovo appuntamento. Distinto da `fasceOrarie.isFittizia`.
         'alter table public."medici" '
         'add column if not exists "disattivato" boolean not null default false',
+        # Email del medico: facoltativa, si inserisce solo dalla scheda di
+        # modifica. La propone il dialogo email della scheda Prodotti.
+        'alter table public."medici" '
+        'add column if not exists "email" text',
         # Nome breve, distinto dalla descrizione estesa. L'app li scrive
         # entrambi dagli editor (distretti, aree), ma la DDL iniziale non le
         # prevedeva: senza queste righe un database creato da zero nascerebbe

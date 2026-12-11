@@ -8,6 +8,7 @@ class Medico extends Equatable {
   final String? calendarioAppuntamentoId; // Foreign key all'evento nel calendario
   final String? annotazioni; // Note libere per il medico
   final String? telefono; // Recapiti telefonici liberi (più numeri con annotazioni)
+  final String? email; // Email del medico (visibile solo nella scheda di modifica)
   final String? prodotti; // Prodotti/terapie associate
 
   /// true = medico spento: non si propone in Pianifica e non si può
@@ -27,11 +28,18 @@ class Medico extends Equatable {
     this.calendarioAppuntamentoId,
     this.annotazioni,
     this.telefono,
+    this.email,
     this.prodotti,
     this.disattivato = false,
   });
 
   String get nomeCompleto => nome;
+
+  /// Sentinella di `copyWith(email:)`: `null` deve poter **svuotare** il campo
+  /// (il "Salva" della scheda medico manda null quando si cancella l'email).
+  /// Con il normale `?? this.email` un null verrebbe invece letto come "non
+  /// passato" e la vecchia email resterebbe in silenzio.
+  static const Object _emailNonImpostata = Object();
 
   Medico copyWith({
     String? id,
@@ -41,6 +49,7 @@ class Medico extends Equatable {
     String? calendarioAppuntamentoId,
     String? annotazioni,
     String? telefono,
+    Object? email = _emailNonImpostata,
     String? prodotti,
     bool? disattivato,
   }) {
@@ -52,6 +61,9 @@ class Medico extends Equatable {
       calendarioAppuntamentoId: calendarioAppuntamentoId ?? this.calendarioAppuntamentoId,
       annotazioni: annotazioni ?? this.annotazioni,
       telefono: telefono ?? this.telefono,
+      email: identical(email, _emailNonImpostata)
+          ? this.email
+          : email as String?,
       prodotti: prodotti ?? this.prodotti,
       disattivato: disattivato ?? this.disattivato,
     );
@@ -66,6 +78,7 @@ class Medico extends Equatable {
       'calendarioAppuntamentoId': calendarioAppuntamentoId,
       'annotazioni': annotazioni,
       'telefono': telefono,
+      'email': email,
       'prodotti': prodotti,
       'disattivato': disattivato,
     };
@@ -80,6 +93,7 @@ class Medico extends Equatable {
       calendarioAppuntamentoId: json['calendarioAppuntamentoId'] as String?,
       annotazioni: json['annotazioni'] as String?,
       telefono: json['telefono'] as String?,
+      email: json['email'] as String?,
       prodotti: json['prodotti'] as String?,
       disattivato: json['disattivato'] as bool? ?? false,
     );
@@ -94,6 +108,7 @@ class Medico extends Equatable {
         calendarioAppuntamentoId,
         annotazioni,
         telefono,
+        email,
         prodotti,
         disattivato,
       ];

@@ -19,6 +19,7 @@ Questa cartella contiene i due script per:
 | `.gitignore` | Esclude `.env`, venv e cache. |
 | `requirements.txt` | Dipendenze Python. |
 | `add_medici_disattivato.sql` | Aggiunge `medici.disattivato` a un database esistente (SQL Editor). |
+| `add_medico_email.sql` | Aggiunge `medici.email` a un database esistente (scheda medico + dialogo email Prodotti). |
 | `add_annotazioni.sql` | Aggiunge `calendario_appuntamenti.annotazioni` a un database esistente. |
 | `add_periodi_non_lavorativi.sql` | Aggiunge la tabella `periodi_non_lavorativi` a un database esistente. |
 | `add_catalogo_prodotti.sql` | Aggiunge il catalogo (`categorie`, `prodotti`, `attributi`, `varianti`) a un database esistente. |

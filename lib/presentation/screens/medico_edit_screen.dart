@@ -29,6 +29,7 @@ class _MedicoEditScreenState extends ConsumerState<MedicoEditScreen> {
   late final TextEditingController _periodicitaCtrl;
   late final TextEditingController _annotazioniCtrl;
   late final TextEditingController _telefonoCtrl;
+  late final TextEditingController _emailCtrl;
   late final TextEditingController _prodottiCtrl;
   late String? _selectedSpecializzazioneId;
   late List<FasciaOraria> _fasce;
@@ -72,6 +73,7 @@ class _MedicoEditScreenState extends ConsumerState<MedicoEditScreen> {
     _periodicitaCtrl = TextEditingController(text: m?.periodicitaGiorni.toString() ?? '30');
     _annotazioniCtrl = TextEditingController(text: m?.annotazioni ?? '');
     _telefonoCtrl = TextEditingController(text: m?.telefono ?? '');
+    _emailCtrl = TextEditingController(text: m?.email ?? '');
     _prodottiCtrl = TextEditingController(text: m?.prodotti ?? '');
     _selectedSpecializzazioneId = m?.specializzazioneId;
     _disattivato = m?.disattivato ?? false;
@@ -86,6 +88,7 @@ class _MedicoEditScreenState extends ConsumerState<MedicoEditScreen> {
       _periodicitaCtrl,
       _annotazioniCtrl,
       _telefonoCtrl,
+      _emailCtrl,
       _prodottiCtrl,
     ]) {
       ctrl.addListener(_suModificaAnagrafica);
@@ -98,6 +101,7 @@ class _MedicoEditScreenState extends ConsumerState<MedicoEditScreen> {
         'periodicita': _periodicitaCtrl.text,
         'annotazioni': _annotazioniCtrl.text,
         'telefono': _telefonoCtrl.text,
+        'email': _emailCtrl.text,
         'prodotti': _prodottiCtrl.text,
         'specializzazione': _selectedSpecializzazioneId,
         'disattivato': _disattivato,
@@ -127,6 +131,7 @@ class _MedicoEditScreenState extends ConsumerState<MedicoEditScreen> {
       _periodicitaCtrl,
       _annotazioniCtrl,
       _telefonoCtrl,
+      _emailCtrl,
       _prodottiCtrl,
     ]) {
       ctrl.removeListener(_suModificaAnagrafica);
@@ -135,6 +140,7 @@ class _MedicoEditScreenState extends ConsumerState<MedicoEditScreen> {
     _periodicitaCtrl.dispose();
     _annotazioniCtrl.dispose();
     _telefonoCtrl.dispose();
+    _emailCtrl.dispose();
     _prodottiCtrl.dispose();
     super.dispose();
   }
@@ -325,6 +331,17 @@ class _MedicoEditScreenState extends ConsumerState<MedicoEditScreen> {
                 keyboardType: TextInputType.multiline,
                 maxLines: null,
                 minLines: 1,
+              ),
+              const SizedBox(height: 8),
+              TextFormField(
+                controller: _emailCtrl,
+                decoration: const InputDecoration(
+                  labelText: 'Email',
+                  hintText: 'nome@esempio.it',
+                  prefixIcon: Icon(Icons.alternate_email_rounded),
+                ),
+                keyboardType: TextInputType.emailAddress,
+                autofillHints: const [AutofillHints.email],
               ),
               const SizedBox(height: 8),
               TextFormField(
@@ -1232,6 +1249,7 @@ class _MedicoEditScreenState extends ConsumerState<MedicoEditScreen> {
       periodicitaGiorni: int.parse(_periodicitaCtrl.text),
       annotazioni: _annotazioniCtrl.text.isNotEmpty ? _annotazioniCtrl.text : null,
       telefono: _telefonoCtrl.text.isNotEmpty ? _telefonoCtrl.text : null,
+      email: _emailCtrl.text.trim().isNotEmpty ? _emailCtrl.text.trim() : null,
       prodotti: _prodottiCtrl.text.isNotEmpty ? _prodottiCtrl.text : null,
       disattivato: _disattivato,
     );

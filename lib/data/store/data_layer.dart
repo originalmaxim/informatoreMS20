@@ -25,6 +25,10 @@ const List<TableSpec> tableSpecs = [
   TableSpec('fasceOrarie', 'id'),
   TableSpec('calendario_appuntamenti', 'id'),
   TableSpec('periodi_non_lavorativi', 'id'),
+  // NB: il catalogo prodotti (`categorie`, `prodotti`, `varianti`) NON sta
+  // qui di proposito. La schermata Prodotti usa store dedicati e la lettura
+  // parte solo quando si apre quella voce: il sync manuale, il realtime e
+  // l'invalidazione generale dei provider non devono toccare il catalogo.
 ];
 
 /// Possiede tutto il layer dati: uno store per tabella, il servizio di flush

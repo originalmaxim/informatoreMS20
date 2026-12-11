@@ -17,6 +17,7 @@ import 'package:informatoreMS20/presentation/screens/asl_screen.dart';
 import 'package:informatoreMS20/presentation/screens/distretti_screen.dart';
 import 'package:informatoreMS20/presentation/screens/aree_screen.dart';
 import 'package:informatoreMS20/presentation/screens/periodi_non_lavorativi_screen.dart';
+import 'package:informatoreMS20/presentation/screens/prodotti_screen.dart';
 import 'package:informatoreMS20/presentation/screens/storico_full_screen.dart';
 
 class HomeScreen extends ConsumerWidget {
@@ -49,7 +50,7 @@ class HomeScreen extends ConsumerWidget {
 /// [versioneApp] con mese, giorno, ora e minuti del momento. Il valore non si
 /// calcola a runtime: è scritto qui, così resta la data della build in cui la
 /// modifica è entrata.
-const String versioneApp = '2.0.12102257';
+const String versioneApp = '2.0.12111004';
 
 /// Marchio AQUAVIS completo (riga "AQUAVIS" + sottotitolo), con le
 /// proporzioni del file: si adatta alla larghezza disponibile.
@@ -404,6 +405,14 @@ class AppDrawer extends ConsumerWidget {
                       icon: Icons.bar_chart_rounded,
                       label: 'Report',
                       onTap: () => _openScreen(context, const ReportScreen()),
+                    ),
+
+                    const SizedBox(height: 12),
+                    const _SectionLabel('Catalogo'),
+                    _DrawerItem(
+                      icon: Icons.inventory_2_outlined,
+                      label: 'Prodotti',
+                      onTap: () => _openScreen(context, const ProdottiScreen()),
                     ),
 
                     const SizedBox(height: 12),

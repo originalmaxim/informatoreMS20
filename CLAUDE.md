@@ -220,6 +220,14 @@ App Flutter per calendario medico con Riverpod state management. Struttura a lay
   (o con `create_tables.py`, che fa lo stesso `add column if not exists`); senza
   il **reload dello schema PostgREST** l'upsert della colonna viene rifiutato
   con "column ... does not exist".
+- **`medici.email`** è l'email del medico, facoltativa, e si inserisce **solo
+  dalla scheda di modifica del medico** (unico punto in cui è mostrata:
+  non compare nelle liste né nel dettaglio appuntamento). Sui database esistenti
+  va aggiunta con `scripts/supabase/add_medico_email.sql` (o `create_tables.py`)
+  e reload PostgREST, altrimenti l'upsert del medico viene rifiutato.
+  `Medico.copyWith(email:)` usa un sentinella: passare `null` **svuota** il
+  campo (il "Salva" manda null quando si cancella; per gli altri campi nulli
+  vale ancora il vecchio `?? this`, che non permette di svuotare).
 - **I `proposti` NON sono in tabella**: lo scheduler li genera in memoria ad
   ogni `calendarioProvider` e `CalendarioAppuntamento.esisteSuServer` è false.
   Il loro `id` è un uuid effimero, rigenerato la volta dopo. Da qui due
@@ -361,6 +369,60 @@ App Flutter per calendario medico con Riverpod state management. Struttura a lay
 - Le schermate che scrivono DEVONO gestire `DataException` (nessun "Salvataggio completato"
   silenzioso).
 
+## Catalogo prodotti
+
+Il catalogo (`categorie`, `prodotti`, `attributi`, `varianti`, da
+`scripts/supabase/add_catalogo_prodotti.sql` e `import_catalogo.py`) si apre da
+*Home → menu → Catalogo → Prodotti* (`prodotti_screen.dart`). Nell'app è di
+**sola lettura**: l'elenco è diviso per categoria (una per riga con il conteggio),
+dentro ogni gruppo i prodotti sono in ordine alfabetico.
+
+- Ogni riga ha la **foto** presa da `prodotti.urlfoto` (84×84, ritagliata; se
+  l'URL manca o non carica resta un segnaposto, così le righe non saltano),
+  il **nome** affiancato, sotto il prezzo e — solo se `prezzo` è diverso da
+  `listini` — il **listino barrato** più piccolo. Le **varianti** possibili
+  compaiono come una riga per attributo (`Formato: 200 ml`); la spunta a destra
+  seleziona l'articolo. Un articolo `disponibile = false` è attenuato, non
+  spuntabile e marcato "Non disponibile".
+- Toccando la riga si apre `ProdottoDettaglioDialog`: foto grande intera
+  (`contain`), prezzo con listino barrato, disponibilità, varianti come chip e
+  la **descrizione lunga** selezionabile (i ritorni a capo sono conservati).
+- Il pulsante **email** in alto a destra apre `InvioEmailProdottiDialog`
+  (`invio_email_prodotti_dialog.dart`): chiede prima il **medico** (facoltativo,
+  elenco da `mediciProvider`); scegliendone uno con `Medico.email` l'indirizzo
+  viene proposto nel campo destinatario ed è modificabile; senza medico l'email
+  si scrive a mano. "Invia" per ora non spedisce nulla: chiude il dialogo e
+  mostra «Manca configurazione posta.». La spunta vive in
+  `selezioneProdottiProvider` (in memoria, per la sessione).
+- **Nessun legame col layer dati generale**: `categorie`, `prodotti` e
+  `varianti` **non** sono in `tableSpecs`. La schermata usa store dedicati
+  (`_catalogoStoreProvider`, `autoDispose`) che leggono solo quando si apre
+  Prodotti; realtime, sync manuale e `invalidateTables` non le toccano.
+  Anche `catalogoProvider` è `autoDispose` e **non** osserva
+  `datiVersionProvider`: apertura della schermata o "Ricarica" sono gli unici
+  momenti in cui si scaricano tabelle e foto. La spunta resta invece fuori
+  dall'`autoDispose`, così sopravvive all'uscita.
+  Le varianti sono unite al prodotto **per SKU** nel repository, non nel modello.
+- **Accesso riservato**: la scheda è attiva solo se l'utente indicato al login
+  è `maxim` (`utenteProdotti` in `prodotti_provider.dart`, controllo
+  `prodottiAttiviProvider` senza spazi né maiuscole). Per tutti gli altri la
+  schermata mostra solo «Non attiva per questo utente.» e **non legge il
+  catalogo** (il controllo sta prima di ogni provider). È un filtro di
+  interfaccia, non un'autenticazione: l'utente del login è un'etichetta libera
+  (chiave delle preferenze) e le policy RLS restano quelle di sempre. Il menu
+  laterale continua a mostrare la voce Prodotti a tutti, così l'avviso è
+  raggiungibile.
+- **Foto e CORS sul web**: `aquavis.it` non manda `Access-Control-Allow-Origin`;
+  Flutter web (CanvasKit) scarica i byte via XHR e senza quell'header fallisce,
+  mostrando il segnaposto. `ProdottoFoto` passa
+  `webHtmlElementStrategy: WebHtmlElementStrategy.prefer`: l'immagine viene
+  mostrata da un `<img>` HTML in una platform view, che il browser carica anche
+  cross-origin. Su desktop/mobile il parametro è ignorato. Se un domani le foto
+  passassero a un host con CORS, si può tornare a `never`.
+- **Prezzi**: `formattaEuro`/`PrezzoProdotto` (`prodotto_prezzo.dart`) stanno in
+  un widget solo, usato da riga e dettaglio; la regola "listino barrato solo se
+  diverso" è `Prodotto.haSconto`. Il confronto tollera i centesimi.
+
 ## Periodi non lavorativi
 
 Intervalli in cui **non si lavora per nessuno** (ferie, festivi, chiusure), salvati nella tabella
@@ -431,6 +493,16 @@ riapertura, e una modifica non salvata non viene sovrascritta dal refetch),
 `test/presentation/medico_edit_elimina_e_uscita_test.dart` (regressione: il cestino
 sta in app bar e chiede conferma; uscire con fasce o anagrafica modificate e non
 salvate chiede conferma, uscire senza modifiche no),
+`test/presentation/medico_email_test.dart` e `test/core/medico_email_json_test.dart`
+(regressione: `medici.email` compare solo nella scheda del medico, parte dal
+valore salvato, viene scritto dal "Salva" e `copyWith(email: null)` lo svuota;
+nel JSON la chiave è `email`),
+`test/presentation/prodotti_screen_test.dart` (regressione: catalogo diviso per
+categoria, listino barrato solo se diverso, varianti, spunta senza overflow a
+360px, dettaglio; la scheda è attiva solo per l'utente `maxim` e per gli altri
+mostra solo l'avviso senza leggere il catalogo; il tasto email chiede
+medico/email, propone l'email del medico, accetta l'inserimento manuale e poi
+mostra "Manca configurazione posta."),
 `test/presentation/medico_disattivato_test.dart` (regressione: un medico
 disattivato non è proposto in Pianifica né selezionabile per un nuovo
 appuntamento, ma i suoi appuntamenti esistenti restano; un medico attivo con
