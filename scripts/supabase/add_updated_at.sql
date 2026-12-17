@@ -7,9 +7,10 @@
 -- Semantica: il valore lo scrive SEMPRE il database, mai il client.
 --   INSERT -> default now()
 --   UPDATE -> trigger `before update` (sovrascrive qualunque valore inviato)
--- L'app non la scrive (i modelli non la mettono in toJson) e non la legge
--- (fromJson ignora le chiavi che non conosce): e' un metadato di audit, non
--- un campo di dominio.
+-- L'app non la scrive (i modelli non la mettono in toJson) ma la legge:
+-- `CalendarioAppuntamento` la espone come `ultimaScrittura` e lo Storico la
+-- usa per l'ordinamento "Data inserimento". Resta un metadato di audit, non
+-- un campo di dominio: nessuna schermata la modifica.
 --
 -- Nota PG 11+: `add column ... default now()` non riscrive la tabella
 -- (`now()` e' STABLE, quindi vale il fast default): le righe gia' esistenti

@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import 'package:informatoreMS20/core/models/prodotto.dart';
 import 'package:informatoreMS20/presentation/widgets/prodotto_foto.dart';
+import 'package:informatoreMS20/presentation/widgets/prodotto_foto_fullscreen.dart';
 import 'package:informatoreMS20/presentation/widgets/prodotto_prezzo.dart';
 
 /// Apre la finestra con tutti i dati di un articolo: foto grande, prezzo,
@@ -35,6 +37,7 @@ class ProdottoDettaglioDialog extends StatelessWidget {
     final cs = Theme.of(context).colorScheme;
     final testo = Theme.of(context).textTheme;
     final descrizione = prodotto.descrizione?.trim() ?? '';
+    final link = uriProdotto(prodotto.url);
 
     return Dialog(
       insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
@@ -80,14 +83,9 @@ class ProdottoDettaglioDialog extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    // Foto intera, non ritagliata: è il dettaglio.
-                    ProdottoFoto(
-                      url: prodotto.urlfoto,
-                      height: 240,
-                      width: double.infinity,
-                      fit: BoxFit.contain,
-                      borderRadius: 16,
-                    ),
+                    // Foto intera, non ritagliata: è il dettaglio. Toccandola
+                    // si apre a schermo intero con pinch-to-zoom.
+                    _FotoProdottoToccabile(prodotto: prodotto),
                     const SizedBox(height: 16),
 
                     if ((categoria ?? '').isNotEmpty) ...[
@@ -105,6 +103,11 @@ class ProdottoDettaglioDialog extends StatelessWidget {
                     PrezzoProdotto(prodotto: prodotto, grande: true),
                     const SizedBox(height: 8),
                     _Disponibilita(disponibile: prodotto.disponibile),
+
+                    if (link != null) ...[
+                      const SizedBox(height: 12),
+                      _LinkProdotto(uri: link),
+                    ],
 
                     if (prodotto.variantiPerAttributo.isNotEmpty) ...[
                       const SizedBox(height: 18),
@@ -177,6 +180,140 @@ class ProdottoDettaglioDialog extends StatelessWidget {
                 child: TextButton(
                   onPressed: () => Navigator.pop(context),
                   child: const Text('Chiudi'),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Trasforma il campo `url` del catalogo in un link apribile.
+///
+/// Accetta solo `http`/`https` e aggiunge `https://` quando manca lo schema,
+/// così un valore senza prefisso non diventa un link relativo all'app.
+Uri? uriProdotto(String? url) {
+  final grezzo = url?.trim() ?? '';
+  if (grezzo.isEmpty) return null;
+  final haSchema = RegExp(r'^[a-zA-Z][a-zA-Z0-9+.\-]*:').hasMatch(grezzo);
+  final uri = Uri.tryParse(haSchema ? grezzo : 'https://$grezzo');
+  if (uri == null || !uri.hasAuthority) return null;
+  if (uri.scheme != 'http' && uri.scheme != 'https') return null;
+  return uri;
+}
+
+/// Link alla pagina del prodotto sul sito: apre il browser di sistema.
+class _LinkProdotto extends StatelessWidget {
+  const _LinkProdotto({required this.uri});
+
+  final Uri uri;
+
+  Future<void> _apri(BuildContext context) async {
+    bool aperto;
+    try {
+      // `externalApplication` = browser di sistema; su web apre una nuova
+      // scheda del browser (il plugin ignora la modalità e usa window.open).
+      aperto = await launchUrl(
+        uri,
+        mode: LaunchMode.externalApplication,
+        webOnlyWindowName: '_blank',
+      );
+    } on Exception {
+      aperto = false;
+    }
+    if (aperto || !context.mounted) return;
+    ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+      const SnackBar(content: Text('Impossibile aprire il link.')),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    return Semantics(
+      link: true,
+      child: Tooltip(
+        message: uri.toString(),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(8),
+          onTap: () => _apri(context),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 4),
+            child: Row(
+              children: [
+                Icon(Icons.open_in_new_rounded, size: 16, color: cs.primary),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    uri.toString(),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 13,
+                      color: cs.primary,
+                      decoration: TextDecoration.underline,
+                      decorationColor: cs.primary,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Foto della scheda dettaglio: se il catalogo ha un URL, toccandola si apre
+/// a schermo intero con pinch-to-zoom. L'icona in basso a destra è solo un
+/// indizio (non intercetta il tocco).
+class _FotoProdottoToccabile extends StatelessWidget {
+  const _FotoProdottoToccabile({required this.prodotto});
+
+  final Prodotto prodotto;
+
+  @override
+  Widget build(BuildContext context) {
+    final foto = ProdottoFoto(
+      url: prodotto.urlfoto,
+      height: 240,
+      width: double.infinity,
+      fit: BoxFit.contain,
+      borderRadius: 16,
+    );
+    if ((prodotto.urlfoto ?? '').trim().isEmpty) return foto;
+
+    return Semantics(
+      button: true,
+      label: 'Apri la foto a schermo intero',
+      child: InkWell(
+        borderRadius: BorderRadius.circular(16),
+        onTap: () => mostraFotoProdotto(
+          context,
+          url: prodotto.urlfoto,
+          nome: prodotto.nome,
+        ),
+        child: Stack(
+          children: [
+            foto,
+            Positioned(
+              right: 10,
+              bottom: 10,
+              child: IgnorePointer(
+                child: Container(
+                  padding: const EdgeInsets.all(6),
+                  decoration: BoxDecoration(
+                    color: Colors.black.withValues(alpha: 0.55),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: const Icon(
+                    Icons.zoom_out_map_rounded,
+                    size: 18,
+                    color: Colors.white,
+                  ),
                 ),
               ),
             ),

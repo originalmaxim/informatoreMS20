@@ -8,6 +8,7 @@ import 'package:informatoreMS20/core/models/fascia_oraria.dart';
 import 'package:informatoreMS20/core/models/medico.dart';
 import 'package:informatoreMS20/core/models/specializzazione.dart';
 import 'package:informatoreMS20/presentation/providers/area_provider.dart';
+import 'package:informatoreMS20/presentation/providers/asl_selezionate_provider.dart';
 import 'package:informatoreMS20/presentation/providers/calendario_provider.dart';
 import 'package:informatoreMS20/presentation/providers/distretto_provider.dart';
 import 'package:informatoreMS20/presentation/providers/distretti_selezionati_provider.dart';
@@ -243,6 +244,45 @@ void main() {
     expect(find.text('16:00'), findsNothing);
     expect(find.text('Nessun appuntamento trovato'), findsOneWidget);
     expect(find.text('Reset filtri'), findsOneWidget);
+  });
+
+  testWidgets('il filtro ASL esclude il medico di un\'altra ASL',
+      (tester) async {
+    tester.view.physicalSize = const Size(420, 1000);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    // Il medico è in ASL 1: selezionare la ASL 2 lo esclude.
+    await tester.pumpWidget(
+      build(
+        extra: [
+          aslSelezionateProvider.overrideWith(
+            (ref) => AslSelezionateNotifier()..replaceAll({2}),
+          ),
+        ],
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Dott. Luca Verdi'), findsNothing);
+    expect(find.text('Nessun appuntamento trovato'), findsOneWidget);
+  });
+
+  testWidgets('il filtro ASL giusto lascia la riga', (tester) async {
+    tester.view.physicalSize = const Size(420, 1000);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    await tester.pumpWidget(
+      build(
+        extra: [
+          aslSelezionateProvider.overrideWith(
+            (ref) => AslSelezionateNotifier()..replaceAll({1}),
+          ),
+        ],
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Dott. Luca Verdi'), findsOneWidget);
   });
 
   testWidgets('il filtro distretto usa la fascia principale del medico',

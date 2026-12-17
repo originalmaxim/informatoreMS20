@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:informatoreMS20/core/models/distretto.dart';
 import 'package:informatoreMS20/core/models/fascia_oraria.dart';
 import 'package:informatoreMS20/core/models/medico.dart';
 import 'package:informatoreMS20/core/extensions/date_time_extension.dart';
@@ -148,7 +147,9 @@ class _MedicoEditScreenState extends ConsumerState<MedicoEditScreen> {
   @override
   Widget build(BuildContext context) {
     final specializzazioniAsync = ref.watch(specializzazioneProvider);
-    final distrettiAsync = ref.watch(distrettoProvider);
+    // In verticale (telefono) i campi sono più ravvicinati: si recupera spazio
+    // per far stare più contenuto nella stessa schermata.
+    final compatto = MediaQuery.orientationOf(context) == Orientation.portrait;
 
     // Carica le fasce orarie del medico se in modifica
     final medicoId = widget.medico?.id ?? '';
@@ -218,109 +219,147 @@ class _MedicoEditScreenState extends ConsumerState<MedicoEditScreen> {
         body: Form(
           key: _formKey,
           child: ListView(
-            padding: const EdgeInsets.all(16),
+            padding: EdgeInsets.all(compatto ? 12 : 16),
             children: [
               TextFormField(
                 controller: _nomeCtrl,
                 decoration: const InputDecoration(labelText: 'Nome'),
                 validator: (v) => v?.isEmpty ?? true ? 'Campo obbligatorio' : null,
               ),
-              const SizedBox(height: 16),
-              specializzazioniAsync.when(
-                data: (specializzazioni) {
-                  // Verifica che il valore selezionato esista nella lista
-                  final validValue = _selectedSpecializzazioneId != null &&
-                      specializzazioni.any((s) => s.id == _selectedSpecializzazioneId)
-                      ? _selectedSpecializzazioneId
-                      : null;
-
-                  if (specializzazioni.isEmpty) {
-                    return Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Text(
-                          'Nessuna specializzazione disponibile',
-                          style: TextStyle(color: Colors.red),
-                        ),
-                        const SizedBox(height: 8),
-                        OutlinedButton.icon(
-                          onPressed: () {
-                            Navigator.of(context).push(
-                              MaterialPageRoute(
-                                builder: (_) => const SpecializzazioniScreen(),
-                              ),
-                            );
-                          },
-                          icon: const Icon(Icons.add),
-                          label: const Text('Aggiungi specializzazioni'),
-                        ),
-                      ],
-                    );
-                  }
-
-                  return DropdownButtonFormField<String>(
-                    value: validValue,
-                    decoration: const InputDecoration(labelText: 'Specializzazione'),
-                    items: specializzazioni.map((s) => DropdownMenuItem(
-                          value: s.id,
-                          child: Row(
-                            children: [
-                              Icon(s.icona, size: 18, color: Theme.of(context).colorScheme.primary),
-                              const SizedBox(width: 8),
-                              Text(s.nome),
-                            ],
-                          ),
-                        )).toList(),
-                    onChanged: (v) {
-                      if (v != null) {
-                        setState(() {
-                          _selectedSpecializzazioneId = v;
-                        });
-                      }
-                    },
-                    validator: (v) => v == null ? 'Seleziona una specializzazione' : null,
-                  );
-                },
-                loading: () => const LinearProgressIndicator(),
-                error: (_, __) => const SizedBox.shrink(),
-              ),
-              const SizedBox(height: 16),
-              // Periodicità e switch sulla stessa riga: due controlli brevi, due
-              // righe intere sarebbero spazio sprecato in verticale.
+              SizedBox(height: _spazioVerticale(context, 16)),
+              // Specializzazione, periodo e switch sulla stessa riga: tre
+              // controlli brevi, tre righe intere sarebbero spazio sprecato in
+              // verticale.
               Row(
                 crossAxisAlignment: CrossAxisAlignment.center,
                 children: [
                   Expanded(
+                    flex: 3,
+                    child: specializzazioniAsync.when(
+                      data: (specializzazioni) {
+                        // Verifica che il valore selezionato esista nella lista
+                        final validValue = _selectedSpecializzazioneId != null &&
+                            specializzazioni.any(
+                              (s) => s.id == _selectedSpecializzazioneId,
+                            )
+                            ? _selectedSpecializzazioneId
+                            : null;
+
+                        if (specializzazioni.isEmpty) {
+                          return Tooltip(
+                            message: 'Aggiungi specializzazioni',
+                            child: OutlinedButton.icon(
+                              onPressed: () {
+                                Navigator.of(context).push(
+                                  MaterialPageRoute(
+                                    builder: (_) =>
+                                        const SpecializzazioniScreen(),
+                                  ),
+                                );
+                              },
+                              icon: const Icon(Icons.add, size: 16),
+                              label: const Text(
+                                'Aggiungi',
+                                style: TextStyle(fontSize: 12),
+                              ),
+                              style: OutlinedButton.styleFrom(
+                                visualDensity: VisualDensity.compact,
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 8,
+                                ),
+                              ),
+                            ),
+                          );
+                        }
+
+                        return DropdownButtonFormField<String>(
+                          value: validValue,
+                          isExpanded: true,
+                          decoration: const InputDecoration(
+                            labelText: 'Specializzazione',
+                            isDense: true,
+                          ),
+                          items: specializzazioni.map((s) => DropdownMenuItem(
+                                value: s.id,
+                                child: Row(
+                                  children: [
+                                    Icon(
+                                      s.icona,
+                                      size: 16,
+                                      color: Theme.of(context).colorScheme.primary,
+                                    ),
+                                    const SizedBox(width: 6),
+                                    Flexible(
+                                      child: Text(
+                                        s.nome,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              )).toList(),
+                          onChanged: (v) {
+                            if (v != null) {
+                              setState(() {
+                                _selectedSpecializzazioneId = v;
+                              });
+                            }
+                          },
+                          validator: (v) =>
+                              v == null ? 'Seleziona una specializzazione' : null,
+                        );
+                      },
+                      loading: () => const LinearProgressIndicator(),
+                      error: (_, __) => const SizedBox.shrink(),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    flex: 2,
                     child: TextFormField(
                       controller: _periodicitaCtrl,
                       decoration: const InputDecoration(
-                        labelText: 'Periodicità (giorni)',
+                        labelText: 'Periodo giorni',
                         isDense: true,
                       ),
                       keyboardType: TextInputType.number,
                     ),
                   ),
-                  const SizedBox(width: 8),
-                  Flexible(
-                    child: SwitchListTile(
-                      contentPadding: const EdgeInsets.only(left: 4),
-                      dense: true,
-                      title: const Text(
-                        'Medico disattivato',
-                        style: TextStyle(fontSize: 13),
+                  const SizedBox(width: 4),
+                  // Disattivo: l'intero blocco è toccabile, così l'etichetta
+                  // funziona da secondo bersaglio per lo switch.
+                  Tooltip(
+                    message: _disattivato ? 'Medico disattivato' : 'Medico attivo',
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(8),
+                      onTap: () => setState(() => _disattivato = !_disattivato),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Switch(
+                            value: _disattivato,
+                            onChanged: (v) =>
+                                setState(() => _disattivato = v),
+                            materialTapTargetSize:
+                                MaterialTapTargetSize.shrinkWrap,
+                          ),
+                          const Text(
+                            'Disattivo',
+                            style: TextStyle(fontSize: 11),
+                          ),
+                        ],
                       ),
-                      value: _disattivato,
-                      onChanged: (v) => setState(() => _disattivato = v),
                     ),
                   ),
                 ],
               ),
-              const SizedBox(height: 16),
+              SizedBox(height: _spazioVerticale(context, 16)),
               TextFormField(
                 controller: _annotazioniCtrl,
                 decoration: const InputDecoration(labelText: 'Annotazioni'),
               ),
-              const SizedBox(height: 8),
+              SizedBox(height: _spazioVerticale(context, 8)),
               TextFormField(
                 controller: _telefonoCtrl,
                 decoration: const InputDecoration(
@@ -332,7 +371,7 @@ class _MedicoEditScreenState extends ConsumerState<MedicoEditScreen> {
                 maxLines: null,
                 minLines: 1,
               ),
-              const SizedBox(height: 8),
+              SizedBox(height: _spazioVerticale(context, 8)),
               TextFormField(
                 controller: _emailCtrl,
                 decoration: const InputDecoration(
@@ -343,13 +382,13 @@ class _MedicoEditScreenState extends ConsumerState<MedicoEditScreen> {
                 keyboardType: TextInputType.emailAddress,
                 autofillHints: const [AutofillHints.email],
               ),
-              const SizedBox(height: 8),
+              SizedBox(height: _spazioVerticale(context, 8)),
               TextFormField(
                 controller: _prodottiCtrl,
                 decoration: const InputDecoration(labelText: 'Prodotti'),
               ),
-              const SizedBox(height: 16),
-              _buildFasceSection(distrettiAsync),
+              SizedBox(height: _spazioVerticale(context, 16)),
+              _buildFasceSection(),
               const SizedBox(height: 24),
               ElevatedButton(
                 onPressed: _salva,
@@ -362,7 +401,8 @@ class _MedicoEditScreenState extends ConsumerState<MedicoEditScreen> {
     );
   }
 
-  /// Switch "Medico disattivato", in linea con la periodicità (vedi `build`).
+  /// Switch "Disattivo", sulla stessa riga di Specializzazione e Periodo
+  /// giorni (vedi `build`).
   ///
   /// Distinto dallo switch "Disattivata" delle singole fasce (isFittizia):
   /// quello rende una fascia non proponibile in Pianifica ma la lascia usare
@@ -370,7 +410,11 @@ class _MedicoEditScreenState extends ConsumerState<MedicoEditScreen> {
   /// pianificazione e dalle selezioni di un nuovo appuntamento. Gli
   /// appuntamenti già esistenti restano visibili.
 
-  Widget _buildFasceSection(AsyncValue<List<Distretto>> distrettiAsync) {
+  Widget _buildFasceSection() {
+    // In verticale (telefono) le card sono più ravvicinate: si recupera spazio
+    // senza togliere contenuto.
+    final compatto =
+        MediaQuery.orientationOf(context) == Orientation.portrait;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -386,7 +430,7 @@ class _MedicoEditScreenState extends ConsumerState<MedicoEditScreen> {
                 fontStyle: FontStyle.italic,
               ),
         ),
-        const SizedBox(height: 8),
+        SizedBox(height: compatto ? 6 : 8),
         if (_fasce.isEmpty)
           Text(
             'Nessuna fascia oraria aggiunta',
@@ -396,20 +440,11 @@ class _MedicoEditScreenState extends ConsumerState<MedicoEditScreen> {
           final index = entry.key;
           final fascia = entry.value;
 
-          // Troviamo il distretto associato a questa fascia
-          String? distrettoLabel;
+          // Riepilogo: orario e giorni sulla prima riga, indirizzo e zona
+          // sulla seconda (una riga sola, troncata se serve), senza etichette:
+          // i due valori si distinguono da soli e la riga resta più corta.
+          // Il distretto non compare qui: si sceglie nella scheda di modifica.
           String? zonaLabel;
-          if (distrettiAsync.hasValue) {
-            try {
-              final d = distrettiAsync.valueOrNull!
-                  .firstWhere((d) => d.codice == fascia.distrettoId);
-              distrettoLabel = d.campoDescrittivo;
-            } catch (_) {
-              distrettoLabel = 'Dist. ${fascia.distrettoId}';
-            }
-          }
-
-          // Troviamo la zona associata a questa fascia
           final zoneAsync = ref.watch(zoneProvider);
           if (zoneAsync.hasValue) {
             try {
@@ -421,45 +456,55 @@ class _MedicoEditScreenState extends ConsumerState<MedicoEditScreen> {
             }
           }
 
+          final indirizzo = fascia.indirizzo?.trim();
+          final rigaIndirizzoZona = [
+            if (indirizzo != null && indirizzo.isNotEmpty) indirizzo,
+            if (zonaLabel != null && zonaLabel.isNotEmpty) zonaLabel,
+          ].join(' • ');
+
+          final giorniLabel = fascia.tuttiIGiorni
+              ? 'Tutti i giorni'
+              : fascia.giorniSettimana!.map((g) => g.label).join(', ');
+
           // Colore sfondo diverso per fasce disattivate (isFittizia)
           final cardColor = fascia.isFittizia
               ? Colors.grey.shade300
               : Theme.of(context).colorScheme.surface;
 
           return Card(
-            margin: const EdgeInsets.only(bottom: 8),
+            margin: EdgeInsets.only(bottom: compatto ? 6 : 8),
             color: cardColor,
             child: ExpansionTile(
+              // Orario e giorni sulla stessa riga: il numero della fascia
+              // accanto all'orario (principale / nr) è stato tolto, così la
+              // riga dei giorni non occupa più un'altezza sua. Resta nella
+              // scheda di modifica della fascia.
               title: Row(
                 children: [
                   if (fascia.isFittizia) ...[
                     Icon(Icons.visibility_off_rounded, size: 16, color: Colors.grey.shade600),
                     const SizedBox(width: 4),
                   ],
-                  Text(
-                    '${fascia.inizio.formatTime()} - ${fascia.fine.formatTime()}${fascia.nr == 0 ? ' (principale)' : ' (nr=${fascia.nr})'}${fascia.isFittizia ? ' (disattivata)' : ''}',
-                  ),
-                ],
-              ),
-              subtitle: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    fascia.tuttiIGiorni
-                        ? 'Tutti i giorni'
-                        : fascia.giorniSettimana!
-                            .map((g) => g.label)
-                            .join(', '),
-                  ),
-                  if (distrettoLabel != null || zonaLabel != null)
-                    Text(
-                      '${distrettoLabel != null ? 'Distretto: $distrettoLabel' : ''}${distrettoLabel != null && zonaLabel != null ? ' • ' : ''}${zonaLabel != null ? 'Zona: $zonaLabel' : ''}',
-                      style: TextStyle(color: Colors.grey.shade600, fontSize: 12),
+                  Text('${fascia.inizio.formatTime()} - ${fascia.fine.formatTime()}'),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      giorniLabel,
+                      style: TextStyle(fontSize: 12, color: Colors.grey.shade600),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                     ),
+                  ),
                 ],
               ),
+              subtitle: rigaIndirizzoZona.isNotEmpty
+                  ? Text(
+                      rigaIndirizzoZona,
+                      style: TextStyle(color: Colors.grey.shade600, fontSize: 12),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    )
+                  : null,
               trailing: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
@@ -520,7 +565,10 @@ class _MedicoEditScreenState extends ConsumerState<MedicoEditScreen> {
               children: [
                 if (fascia.struttura != null || fascia.indirizzo != null || fascia.tempoVisitaMinuti != null)
                   Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                    padding: EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: compatto ? 6 : 8,
+                    ),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
@@ -759,7 +807,7 @@ class _MedicoEditScreenState extends ConsumerState<MedicoEditScreen> {
                       loading: () => const LinearProgressIndicator(),
                       error: (_, __) => const Text('Errore caricamento distretti'),
                     ),
-                    const SizedBox(height: 12),
+                    SizedBox(height: _spazioVerticale(context, 12)),
                     // Zona
                     zoneAsync.when(
                       data: (zone) => DropdownButtonFormField<String>(
@@ -788,23 +836,22 @@ class _MedicoEditScreenState extends ConsumerState<MedicoEditScreen> {
                       loading: () => const LinearProgressIndicator(),
                       error: (_, __) => const Text('Errore caricamento zone'),
                     ),
-                    const SizedBox(height: 12),
+                    SizedBox(height: _spazioVerticale(context, 12)),
                     TextFormField(
                       decoration: const InputDecoration(labelText: 'Struttura'),
                       onChanged: (v) => struttura = v,
                     ),
-                    const SizedBox(height: 12),
+                    SizedBox(height: _spazioVerticale(context, 12)),
                     TextFormField(
                       decoration: const InputDecoration(labelText: 'Indirizzo'),
                       onChanged: (v) => indirizzo = v,
                     ),
-                    const SizedBox(height: 12),
-                    const SizedBox(height: 12),
+                    SizedBox(height: _spazioVerticale(context, 12)),
                     _AreaDropdownField(
                       value: selectedIdArea,
                       onChanged: (v) => selectedIdArea = v,
                     ),
-                    const SizedBox(height: 12),
+                    SizedBox(height: _spazioVerticale(context, 12)),
                     TextFormField(
                       decoration: const InputDecoration(labelText: 'Durata visita (min)'),
                       keyboardType: TextInputType.number,
@@ -886,7 +933,7 @@ class _MedicoEditScreenState extends ConsumerState<MedicoEditScreen> {
                       loading: () => const LinearProgressIndicator(),
                       error: (_, __) => const Text('Errore caricamento distretti'),
                     ),
-                    const SizedBox(height: 12),
+                    SizedBox(height: _spazioVerticale(context, 12)),
                     zoneAsync.when(
                       data: (zone) => DropdownButtonFormField<String>(
                         value: selectedZonaId,
@@ -913,23 +960,22 @@ class _MedicoEditScreenState extends ConsumerState<MedicoEditScreen> {
                       loading: () => const LinearProgressIndicator(),
                       error: (_, __) => const Text('Errore caricamento zone'),
                     ),
-                    const SizedBox(height: 12),
+                    SizedBox(height: _spazioVerticale(context, 12)),
                     TextFormField(
                       decoration: const InputDecoration(labelText: 'Struttura'),
                       onChanged: (v) => struttura = v,
                     ),
-                    const SizedBox(height: 12),
+                    SizedBox(height: _spazioVerticale(context, 12)),
                     TextFormField(
                       decoration: const InputDecoration(labelText: 'Indirizzo'),
                       onChanged: (v) => indirizzo = v,
                     ),
-                    const SizedBox(height: 12),
-                    const SizedBox(height: 12),
+                    SizedBox(height: _spazioVerticale(context, 12)),
                     _AreaDropdownField(
                       value: selectedIdArea,
                       onChanged: (v) => selectedIdArea = v,
                     ),
-                    const SizedBox(height: 12),
+                    SizedBox(height: _spazioVerticale(context, 12)),
                     TextFormField(
                       decoration: const InputDecoration(
                         labelText: 'Durata visita (min)',
@@ -938,7 +984,7 @@ class _MedicoEditScreenState extends ConsumerState<MedicoEditScreen> {
                       keyboardType: TextInputType.number,
                       onChanged: (v) => tempoVisitaMinuti = int.tryParse(v),
                     ),
-                    const SizedBox(height: 16),
+                    SizedBox(height: _spazioVerticale(context, 16)),
                     const Text('Giorni della settimana:', style: TextStyle(fontWeight: FontWeight.bold)),
                     StatefulBuilder(
                       builder: (context, setDialogState) {
@@ -996,21 +1042,12 @@ class _MedicoEditScreenState extends ConsumerState<MedicoEditScreen> {
   }
 
   /// Modifica una fascia esistente.
+  ///
+  /// Orario e intervallo si scelgono **dentro** la scheda, prima dei giorni:
+  /// la finestra non chiede più l'orologio all'apertura, così si vede subito
+  /// cosa si sta modificando e si annulla in un tocco.
   Future<void> _modificaFascia(int index) async {
     final fascia = _fasce[index];
-
-    // Mostra prima i time picker per orario e minuti
-    final timeInizio = await showTimePicker(
-      context: context,
-      initialTime: fascia.inizio,
-    );
-    if (timeInizio == null || !mounted) return;
-
-    final timeFine = await showTimePicker(
-      context: context,
-      initialTime: fascia.fine,
-    );
-    if (timeFine == null || !mounted) return;
 
     final result = await showDialog<Map<String, dynamic>?>(
       context: context,
@@ -1021,113 +1058,188 @@ class _MedicoEditScreenState extends ConsumerState<MedicoEditScreen> {
         String? struttura = fascia.struttura;
         String? indirizzo = fascia.indirizzo;
         int? tempoVisitaMinuti = fascia.tempoVisitaMinuti;
+        TimeOfDay orarioInizio = fascia.inizio;
+        TimeOfDay orarioFine = fascia.fine;
 
         // Giorni della settimana
         final giorniSelezionati = List<GiornoSettimana>.from(fascia.giorniSettimana ?? GiornoSettimana.values);
         bool isDisattivata = fascia.isFittizia;
+        final spazio = _spazioVerticale(context);
 
         return AlertDialog(
-          title: const Text('Modifica fascia'),
+          // Titolo ridotto a "Fascia": accanto c'è lo switch "Disattivata",
+          // che prima occupava una riga del contenuto.
+          title: Row(
+            children: [
+              const Text('Fascia'),
+              const Spacer(),
+              StatefulBuilder(
+                builder: (context, setTitoloState) => Tooltip(
+                  message: isDisattivata ? 'Fascia disattivata' : 'Fascia attiva',
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(8),
+                    onTap: () => setTitoloState(
+                      () => isDisattivata = !isDisattivata,
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Switch(
+                          value: isDisattivata,
+                          onChanged: (v) =>
+                              setTitoloState(() => isDisattivata = v),
+                          materialTapTargetSize:
+                              MaterialTapTargetSize.shrinkWrap,
+                        ),
+                        const Text(
+                          'Disattivata',
+                          style: TextStyle(fontSize: 11),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
           content: SingleChildScrollView(
             child: Consumer(
               builder: (context, ref, _) {
                 final distrettiAsync = ref.watch(distrettoProvider);
                 final zoneAsync = ref.watch(zoneProvider);
 
-                return Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    // Switch Disattivata con StatefulBuilder per aggiornare UI
-                    StatefulBuilder(
-                      builder: (context, setDialogState) {
-                        return SwitchListTile(
-                          title: const Text('Disattivata'),
-                          subtitle: const Text('Fascia segnaposto, non considerata nel calendario'),
-                          value: isDisattivata,
-                          onChanged: (v) {
-                            setDialogState(() {
-                              isDisattivata = v;
-                            });
-                          },
-                        );
-                      },
-                    ),
-                    const SizedBox(height: 12),
-                    distrettiAsync.when(
-                      data: (distretti) => DropdownButtonFormField<int>(
-                        value: selectedDistretto,
-                        decoration: const InputDecoration(labelText: 'Distretto'),
-                        isExpanded: true,
-                        items: distretti.map((d) {
-                              final label = d.campoDescrittivo.length > 20
-                                  ? '${d.campoDescrittivo.substring(0, 20)}...'
-                                  : d.campoDescrittivo;
-                              return DropdownMenuItem(
-                                value: d.codice,
-                                child: Text(label),
-                              );
-                            }).toList(),
-                        onChanged: (v) => selectedDistretto = v,
-                      ),
-                      loading: () => const LinearProgressIndicator(),
-                      error: (_, __) => const Text('Errore'),
-                    ),
-                    const SizedBox(height: 12),
-                    zoneAsync.when(
-                      data: (zone) => DropdownButtonFormField<String>(
-                        value: selectedZonaId,
-                        decoration: const InputDecoration(labelText: 'Zona'),
-                        items: zone.map((z) => DropdownMenuItem(
-                              value: z.id,
-                              child: Row(
-                                children: [
-                                  Container(
-                                    width: 12,
-                                    height: 12,
-                                    decoration: BoxDecoration(
-                                      color: z.colore,
-                                      shape: BoxShape.circle,
-                                    ),
+                // Un solo StatefulBuilder per tutto il contenuto: switch,
+                // orario e giorni sono stato locale del dialogo e devono
+                // ridisegnarsi insieme, senza perdere i campi già digitati.
+                return StatefulBuilder(
+                  builder: (context, setDialogState) {
+                    Future<void> scegliOrario({required bool inizio}) async {
+                      final scelto = await showTimePicker(
+                        context: context,
+                        initialTime: inizio ? orarioInizio : orarioFine,
+                      );
+                      if (scelto == null) return;
+                      setDialogState(() {
+                        if (inizio) {
+                          orarioInizio = scelto;
+                        } else {
+                          orarioFine = scelto;
+                        }
+                      });
+                    }
+
+                    return Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        distrettiAsync.when(
+                          data: (distretti) => DropdownButtonFormField<int>(
+                            value: selectedDistretto,
+                            decoration: const InputDecoration(labelText: 'Distretto'),
+                            isExpanded: true,
+                            items: distretti.map((d) {
+                                  final label = d.campoDescrittivo.length > 20
+                                      ? '${d.campoDescrittivo.substring(0, 20)}...'
+                                      : d.campoDescrittivo;
+                                  return DropdownMenuItem(
+                                    value: d.codice,
+                                    child: Text(label),
+                                  );
+                                }).toList(),
+                            onChanged: (v) => selectedDistretto = v,
+                          ),
+                          loading: () => const LinearProgressIndicator(),
+                          error: (_, __) => const Text('Errore'),
+                        ),
+                        SizedBox(height: spazio),
+                        zoneAsync.when(
+                          data: (zone) => DropdownButtonFormField<String>(
+                            value: selectedZonaId,
+                            decoration: const InputDecoration(labelText: 'Zona'),
+                            items: zone.map((z) => DropdownMenuItem(
+                                  value: z.id,
+                                  child: Row(
+                                    children: [
+                                      Container(
+                                        width: 12,
+                                        height: 12,
+                                        decoration: BoxDecoration(
+                                          color: z.colore,
+                                          shape: BoxShape.circle,
+                                        ),
+                                      ),
+                                      const SizedBox(width: 8),
+                                      Text(z.nome),
+                                    ],
                                   ),
-                                  const SizedBox(width: 8),
-                                  Text(z.nome),
-                                ],
+                                )).toList(),
+                            onChanged: (v) => selectedZonaId = v,
+                          ),
+                          loading: () => const LinearProgressIndicator(),
+                          error: (_, __) => const Text('Errore'),
+                        ),
+                        SizedBox(height: spazio),
+                        // Area e durata sulla stessa riga: la durata stava in
+                        // una riga sua e allungava la scheda.
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.center,
+                          children: [
+                            Expanded(
+                              child: _AreaDropdownField(
+                                value: selectedIdArea,
+                                onChanged: (v) => selectedIdArea = v,
                               ),
-                            )).toList(),
-                        onChanged: (v) => selectedZonaId = v,
-                      ),
-                      loading: () => const LinearProgressIndicator(),
-                      error: (_, __) => const Text('Errore'),
-                    ),
-                    const SizedBox(height: 12),
-                    _AreaDropdownField(
-                      value: selectedIdArea,
-                      onChanged: (v) => selectedIdArea = v,
-                    ),
-                    const SizedBox(height: 12),
-                    TextFormField(
-                      initialValue: struttura ?? '',
-                      decoration: const InputDecoration(labelText: 'Struttura'),
-                      onChanged: (v) => struttura = v.isNotEmpty ? v : null,
-                    ),
-                    const SizedBox(height: 12),
-                    TextFormField(
-                      initialValue: indirizzo ?? '',
-                      decoration: const InputDecoration(labelText: 'Indirizzo'),
-                      onChanged: (v) => indirizzo = v.isNotEmpty ? v : null,
-                    ),
-                    const SizedBox(height: 12),
-                    TextFormField(
-                      initialValue: tempoVisitaMinuti?.toString() ?? '',
-                      decoration: const InputDecoration(labelText: 'Durata visita (min)'),
-                      keyboardType: TextInputType.number,
-                      onChanged: (v) => tempoVisitaMinuti = int.tryParse(v),
-                    ),
-                    const SizedBox(height: 16),
-                    const Text('Giorni della settimana:'),
-                    StatefulBuilder(
-                      builder: (context, setDialogState) {
-                        return Wrap(
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: TextFormField(
+                                initialValue: tempoVisitaMinuti?.toString() ?? '',
+                                decoration: const InputDecoration(
+                                  labelText: 'Durata (min)',
+                                  isDense: true,
+                                ),
+                                keyboardType: TextInputType.number,
+                                onChanged: (v) =>
+                                    tempoVisitaMinuti = int.tryParse(v),
+                              ),
+                            ),
+                          ],
+                        ),
+                        SizedBox(height: spazio),
+                        TextFormField(
+                          initialValue: struttura ?? '',
+                          decoration: const InputDecoration(labelText: 'Struttura'),
+                          onChanged: (v) => struttura = v.isNotEmpty ? v : null,
+                        ),
+                        SizedBox(height: spazio),
+                        TextFormField(
+                          initialValue: indirizzo ?? '',
+                          decoration: const InputDecoration(labelText: 'Indirizzo'),
+                          onChanged: (v) => indirizzo = v.isNotEmpty ? v : null,
+                        ),
+                        SizedBox(height: _spazioVerticale(context, 16)),
+                        // Orario e intervallo dentro la scheda, prima dei
+                        // giorni: la finestra non chiede più l'orologio
+                        // all'apertura e si vede subito cosa si modifica.
+                        Row(
+                          children: [
+                            Expanded(
+                              child: OutlinedButton(
+                                onPressed: () => scegliOrario(inizio: true),
+                                child: Text('Inizio ${orarioInizio.formatTime()}'),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: OutlinedButton(
+                                onPressed: () => scegliOrario(inizio: false),
+                                child: Text('Fine ${orarioFine.formatTime()}'),
+                              ),
+                            ),
+                          ],
+                        ),
+                        SizedBox(height: _spazioVerticale(context, 16)),
+                        const Text('Giorni della settimana:'),
+                        Wrap(
                           spacing: 8,
                           children: GiornoSettimana.values.map((giorno) {
                             final isSelected = giorniSelezionati.contains(giorno);
@@ -1145,10 +1257,10 @@ class _MedicoEditScreenState extends ConsumerState<MedicoEditScreen> {
                               },
                             );
                           }).toList(),
-                        );
-                      },
-                    ),
-                  ],
+                        ),
+                      ],
+                    );
+                  },
                 );
               },
             ),
@@ -1166,6 +1278,8 @@ class _MedicoEditScreenState extends ConsumerState<MedicoEditScreen> {
                     'struttura': struttura,
                     'indirizzo': indirizzo,
                     'tempoVisitaMinuti': tempoVisitaMinuti,
+                    'minutiInizio': orarioInizio.hour * 60 + orarioInizio.minute,
+                    'minutiFine': orarioFine.hour * 60 + orarioFine.minute,
                     'giorniSettimana': giorniSelezionati.isEmpty ? null : giorniSelezionati,
                     'isFittizia': isDisattivata,
                     'idArea': selectedIdArea,
@@ -1182,8 +1296,8 @@ class _MedicoEditScreenState extends ConsumerState<MedicoEditScreen> {
     if (result != null && mounted) {
       setState(() {
         _fasce[index] = fascia.copyWith(
-          minutiInizio: timeInizio.hour * 60 + timeInizio.minute,
-          minutiFine: timeFine.hour * 60 + timeFine.minute,
+          minutiInizio: result['minutiInizio'] as int,
+          minutiFine: result['minutiFine'] as int,
           distrettoId: result['distrettoId'] as int,
           zonaId: result['zonaId'] as String,
           struttura: result['struttura'] as String?,
@@ -1400,6 +1514,19 @@ class _MedicoEditScreenState extends ConsumerState<MedicoEditScreen> {
   }
 }
 
+/// Spaziatura verticale tra i campi di questa schermata e dei suoi dialoghi.
+///
+/// In verticale (telefono) si tolgono 4 px e si scende al massimo a 6: le
+/// finestre sono basse e ogni riga recuperata evita uno scorrimento. In
+/// orizzontale resta la spaziatura normale.
+double _spazioVerticale(BuildContext context, [double normale = 12]) {
+  if (MediaQuery.orientationOf(context) != Orientation.portrait) {
+    return normale;
+  }
+  final stretto = normale - 4;
+  return stretto < 6 ? 6 : stretto;
+}
+
 /// Dropdown per la selezione obbligatoria dell'area in una fascia oraria.
 /// Riutilizzato nei 3 dialog dei dettagli fascia di [MedicoEditScreen].
 class _AreaDropdownField extends ConsumerWidget {
@@ -1421,10 +1548,12 @@ class _AreaDropdownField extends ConsumerWidget {
         return DropdownButtonFormField<String>(
           value: validValue,
           isExpanded: true,
-          decoration: const InputDecoration(labelText: 'Area'),
+          // Solo il nome: il codice area occupava larghezza senza aiutare la
+          // scelta e allungava le voci del menu.
+          decoration: const InputDecoration(labelText: 'Area', isDense: true),
           items: aree.map((a) => DropdownMenuItem(
                 value: a.id,
-                child: Text('${a.id} — ${a.nome}'),
+                child: Text(a.nome),
               )).toList(),
           onChanged: onChanged,
           validator: (v) => v == null ? 'Seleziona un\'area' : null,

@@ -1,17 +1,20 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:informatoreMS20/core/models/area.dart';
+import 'package:informatoreMS20/core/models/asl.dart';
 import 'package:informatoreMS20/core/models/calendario_appuntamento.dart';
 import 'package:informatoreMS20/core/models/distretto.dart';
 import 'package:informatoreMS20/core/models/zona.dart';
 import 'package:informatoreMS20/presentation/providers/area_provider.dart';
+import 'package:informatoreMS20/presentation/providers/asl_provider.dart';
+import 'package:informatoreMS20/presentation/providers/asl_selezionate_provider.dart';
 import 'package:informatoreMS20/presentation/providers/distretto_provider.dart';
 import 'package:informatoreMS20/presentation/providers/distretti_selezionati_provider.dart';
 import 'package:informatoreMS20/presentation/providers/stati_selezionati_provider.dart';
 import 'package:informatoreMS20/presentation/providers/zone_provider.dart';
 import 'package:informatoreMS20/presentation/providers/zone_selezionate_provider.dart';
 
-/// I provider di stato dei filtri Distretto / Zona / Area (+ Stato).
+/// I provider di stato dei filtri ASL / Distretto / Zona / Area (+ Stato).
 ///
 /// Un oggetto invece di quattro parametri: `TripleFilterRow` ne riceve uno
 /// solo, e le schermate che usano i provider condivisi non devono passarlo.
@@ -20,6 +23,7 @@ class FiltriProviders {
     required this.distretti,
     required this.zone,
     required this.aree,
+    this.asl,
     this.stati,
   });
 
@@ -28,7 +32,12 @@ class FiltriProviders {
     distretti: distrettiSelezionatiProvider,
     zone: zoneSelezionateProvider,
     aree: areeSelezionateProvider,
+    asl: aslSelezionateProvider,
   );
+
+  /// Filtro ASL. `null` = quello condiviso. Ha senso solo dove la riga lo
+  /// mostra (`mostraFiltroAsl`); Pianifica e Storico hanno il proprio.
+  final StateNotifierProvider<AslSelezionateNotifier, Set<int>>? asl;
 
   final StateNotifierProvider<DistrettiSelezionatiNotifier, Set<int>>
       distretti;
@@ -61,6 +70,7 @@ class TripleFilterRow extends ConsumerWidget {
     this.statiDisponibili = StatoCalendario.values,
     this.provider,
     this.mostraFiltroAree = true,
+    this.mostraFiltroAsl = false,
     this.trailing,
   });
 
@@ -76,6 +86,10 @@ class TripleFilterRow extends ConsumerWidget {
   /// Il filtro Area non serve ovunque: lo storico filtra per Distretto e Zona,
   /// e un terzo campo vuoto occuperebbe spazio senza motivo.
   final bool mostraFiltroAree;
+
+  /// Filtro ASL. Spento di default: lo accendono Pianifica, Gestisci e
+  /// Storico; l'elenco Medici non filtra per ASL.
+  final bool mostraFiltroAsl;
 
   /// Campo extra in coda alla stessa riga (lo Storico ci mette l'intervallo
   /// date). Prende la stessa larghezza degli altri campi.
@@ -95,13 +109,33 @@ class TripleFilterRow extends ConsumerWidget {
     final distrettiStato = _providers.distretti;
     final zoneStato = _providers.zone;
     final areeStato = _providers.aree;
+    final aslStato = _providers.asl ?? aslSelezionateProvider;
     final statiStato = _providers.stati ?? statiSelezionatiProvider;
     final distrettiSelezionati = ref.watch(distrettiStato);
     final zoneSelezionate = ref.watch(zoneStato);
     final areeSelezionate = ref.watch(areeStato);
+    final aslSelezionate = ref.watch(aslStato);
     final statiSelezionati = ref.watch(statiStato);
 
     final filtri = <Widget>[
+      if (mostraFiltroAsl)
+        _CompactFilterField(
+          label: 'ASL',
+          icon: Icons.local_hospital_rounded,
+          count: aslSelezionate.length,
+          onTap: () => _showMultiSelectDialog<Asl>(
+            context: context,
+            title: 'Seleziona ASL',
+            itemsProvider: aslProvider,
+            initialSelected: Set<Object>.from(aslSelezionate),
+            idOf: (a) => a.codice,
+            labelOf: (a) => _truncateLabel(a.descrizione),
+            onApply: (selected) => ref
+                .read(aslStato.notifier)
+                .replaceAll(selected.cast<int>()),
+            onClear: () => ref.read(aslStato.notifier).clearAll(),
+          ),
+        ),
       _CompactFilterField(
         label: 'Distretti',
         icon: Icons.location_city_rounded,

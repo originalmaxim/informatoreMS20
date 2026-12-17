@@ -72,6 +72,16 @@ class CalendarioAppuntamento extends Equatable {
   /// scrive quello che serve il giorno della visita, senza toccare la scheda
   /// del medico né gli altri suoi appuntamenti.
   final String? annotazioni;
+
+  /// Ultima scrittura della riga, in ora locale.
+  ///
+  /// La scrive **sempre il database** (colonna `updatedAt`): `now()` al
+  /// momento dell'INSERT e di nuovo a ogni UPDATE che cambia davvero la riga.
+  /// A differenza di [dataCreazione] — che manda il client e che sulle righe
+  /// importate o vecchie manca — è presente su tutte le righe di tabella.
+  /// Non è in [toJson]: il client non la scrive mai.
+  final DateTime? updatedAt;
+
   const CalendarioAppuntamento({
     required this.id,
     required this.medicoId,
@@ -82,10 +92,20 @@ class CalendarioAppuntamento extends Equatable {
     this.fasciaNumero,
     this.fasciaOrariaId,
     this.annotazioni,
+    this.updatedAt,
   });
 
   // Estrae solo la data senza orario
   DateTime get soloData => DateTime(data.year, data.month, data.day);
+
+  /// Quando la riga è stata scritta l'ultima volta.
+  ///
+  /// Ordine dei ripieghi: [updatedAt] (server, sempre presente sulle righe di
+  /// tabella) → [dataCreazione] (client, valorizzato solo dalle righe nate
+  /// dall'app) → [data] (righe senza nessun metadato, che non devono finire
+  /// in fondo solo perché il campo è nullo). È il valore che usa lo Storico
+  /// per l'ordinamento "Data inserimento".
+  DateTime get ultimaScrittura => updatedAt ?? dataCreazione ?? data;
 
   // Estrae solo l'ora (per visualizzazione)
   String get oraFormattata => '${data.hour.toString().padLeft(2, '0')}:${data.minute.toString().padLeft(2, '0')}';
@@ -100,6 +120,7 @@ class CalendarioAppuntamento extends Equatable {
     int? fasciaNumero,
     String? fasciaOrariaId,
     String? annotazioni,
+    DateTime? updatedAt,
   }) {
     return CalendarioAppuntamento(
       id: id ?? this.id,
@@ -111,9 +132,11 @@ class CalendarioAppuntamento extends Equatable {
       fasciaNumero: fasciaNumero ?? this.fasciaNumero,
       fasciaOrariaId: fasciaOrariaId ?? this.fasciaOrariaId,
       annotazioni: annotazioni ?? this.annotazioni,
+      updatedAt: updatedAt ?? this.updatedAt,
     );
   }
 
+  /// JSON per il server: `updatedAt` **non** c'è, lo gestisce il database.
   Map<String, dynamic> toJson() {
     return {
       'id': id,
@@ -129,6 +152,14 @@ class CalendarioAppuntamento extends Equatable {
   }
 
   factory CalendarioAppuntamento.fromJson(Map<String, dynamic> json) {
+    // `updatedAt` arriva da PostgREST come timestamptz ISO 8601 con offset
+    // (`…+00:00`): `DateTime.parse` lo legge in UTC, quindi lo si riporta in
+    // ora locale prima di usarlo. Senza `toLocal()` l'intestazione di giorno
+    // dello Storico userebbe il giorno UTC, che dopo mezzanotte (o in estate)
+    // può essere quello sbagliato.
+    final updatedAt = json['updatedAt'] != null
+        ? DateTime.parse(json['updatedAt'] as String).toLocal()
+        : null;
     return CalendarioAppuntamento(
       id: json['id'] as String,
       medicoId: json['medicoId'] as String,
@@ -141,6 +172,7 @@ class CalendarioAppuntamento extends Equatable {
       fasciaNumero: (json['fasciaNumero'] as num?)?.toInt(),
       fasciaOrariaId: json['fasciaOrariaId'] as String?,
       annotazioni: json['annotazioni'] as String?,
+      updatedAt: updatedAt,
     );
   }
 
@@ -155,5 +187,6 @@ class CalendarioAppuntamento extends Equatable {
         fasciaNumero,
         fasciaOrariaId,
         annotazioni,
+        updatedAt,
       ];
 }

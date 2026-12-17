@@ -5,10 +5,10 @@ import 'package:informatoreMS20/core/extensions/date_time_extension.dart';
 import 'package:informatoreMS20/core/models/calendario_appuntamento.dart';
 import 'package:informatoreMS20/data/remote/data_errors.dart';
 import 'package:informatoreMS20/presentation/providers/calendario_provider.dart';
-import 'package:informatoreMS20/presentation/providers/distretto_provider.dart';
 import 'package:informatoreMS20/presentation/providers/medici_provider.dart';
 import 'package:informatoreMS20/presentation/providers/periodi_non_lavorativi_provider.dart';
 import 'package:informatoreMS20/presentation/providers/specializzazione_provider.dart';
+import 'package:informatoreMS20/presentation/providers/zone_provider.dart';
 import 'package:informatoreMS20/core/models/medico.dart';
 import 'package:informatoreMS20/presentation/widgets/appuntamento_dettaglio_dialog.dart';
 import 'package:informatoreMS20/presentation/widgets/appuntamento_riga.dart';
@@ -171,7 +171,7 @@ class _CalendarioMeseScreenState extends ConsumerState<CalendarioMeseScreen> {
                 final mediciById = ref.watch(medicoByIdProvider);
                 final specialMap = ref.watch(specializzazioneByIdProvider);
                 final fasceById = ref.watch(fasciaByIdProvider);
-                final distrettoByCodice = ref.watch(distrettoByCodiceProvider);
+                final zonaById = ref.watch(zonaByIdProvider);
 
                 // Il giorno selezionato è in un periodo di stop: la lista
                 // resta (un appuntamento in tabella lì va potuto aprire), ma
@@ -218,8 +218,8 @@ class _CalendarioMeseScreenState extends ConsumerState<CalendarioMeseScreen> {
                                       ? specialMap[medico.specializzazioneId]
                                       : null,
                                   fascia: fascia,
-                                  distretto: fascia != null
-                                      ? distrettoByCodice[fascia.distrettoId]
+                                  zona: fascia != null
+                                      ? zonaById[fascia.zonaId]?.nome
                                       : null,
                                   onTap: () {
                                     if (medico != null) {

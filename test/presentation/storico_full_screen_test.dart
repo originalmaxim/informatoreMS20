@@ -311,15 +311,19 @@ void main() {
 
   testWidgets(
       'ordinamento: default per data appuntamento (decrescente); '
-      '"Data inserimento" riordina per dataCreazione, sempre decrescente',
-      (tester) async {
+      '"Data ultima modifica" riordina per ultimo timestamp (updatedAt), '
+      'sempre decrescente', (tester) async {
     schermo(tester);
     final oggi = DateTime.now();
     DateTime giornoFa(int giorni, int ora, [int minuto = 0]) => DateTime(
         oggi.year, oggi.month, oggi.day - giorni, ora, minuto);
 
-    // La visita più vecchia (3 giorni fa) è stata registrata stamattina;
-    // quella più recente (ieri) è stata registrata due giorni fa.
+    // I tre criteri sono in disaccordo di proposito:
+    // - data appuntamento → in cima la visita di ieri (10:00);
+    // - dataCreazione → in cima di nuovo la visita di ieri (10:00);
+    // - updatedAt → in cima la visita più vecchia (09:00), toccata oggi.
+    // Se lo Storico usasse `dataCreazione` (o la data della visita) invece
+    // della colonna `updatedAt`, l'ordinamento non cambierebbe.
     final dati = [
       CalendarioAppuntamento(
         id: 'visita-vecchia',
@@ -327,7 +331,8 @@ void main() {
         data: giornoFa(3, 9),
         stato: StatoCalendario.fatto,
         fasciaOrariaId: 'f1',
-        dataCreazione: giornoFa(0, 8),
+        dataCreazione: giornoFa(2, 8),
+        updatedAt: giornoFa(0, 9),
       ),
       CalendarioAppuntamento(
         id: 'visita-recente',
@@ -335,7 +340,8 @@ void main() {
         data: giornoFa(1, 10),
         stato: StatoCalendario.fatto,
         fasciaOrariaId: 'f1',
-        dataCreazione: giornoFa(2, 8),
+        dataCreazione: giornoFa(0, 8),
+        updatedAt: giornoFa(2, 12),
       ),
     ];
     final c = container(dati: dati);
@@ -350,21 +356,28 @@ void main() {
       reason: 'di default ordina per data appuntamento, dal più recente',
     );
 
-    // Cambia criterio dal menu in AppBar.
+    // Cambia criterio dal menu in AppBar. Si tocca la voce intera (non il
+    // solo testo, che non è l'obiettivo dell'hit test).
     await tester.tap(find.byIcon(Icons.sort_rounded));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Data inserimento'));
+    await tester.tap(
+      find.widgetWithText(
+        CheckedPopupMenuItem<OrdinamentoStorico>,
+        'Data ultima modifica',
+      ),
+    );
     await tester.pumpAndSettle();
 
-    // Data inserimento decrescente → la riga registrata oggi (09:00) viene
-    // prima di quella registrata due giorni fa (10:00).
+    // `updatedAt` decrescente → la visita toccata oggi (09:00) viene prima di
+    // quella toccata due giorni fa (10:00). È l'opposto della data
+    // appuntamento e di `dataCreazione`: è la prova che conta `updatedAt`.
     expect(
       tester.getTopLeft(find.text('09:00')).dy,
       lessThan(tester.getTopLeft(find.text('10:00')).dy),
-      reason: 'con "Data inserimento" la riga registrata oggi va in cima',
+      reason: 'con "Data ultima modifica" conta l\'ultimo timestamp (updatedAt)',
     );
-    // E l'intestazione di giorno parla di inserimento, non di visita.
-    expect(find.textContaining('Inseriti'), findsWidgets);
+    // E l'intestazione di giorno parla dell'ultima scrittura, non della visita.
+    expect(find.textContaining('Aggiornati'), findsWidgets);
 
     // La data della visita deve restare leggibile accanto all'ora: ogni riga
     // mostra sotto l'orario la data dell'appuntamento in gg/mm.

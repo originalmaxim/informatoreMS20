@@ -2,15 +2,15 @@ import 'package:flutter/material.dart';
 import 'package:informatoreMS20/core/extensions/date_time_extension.dart';
 import 'package:informatoreMS20/core/extensions/specializzazione_extension.dart';
 import 'package:informatoreMS20/core/models/calendario_appuntamento.dart';
-import 'package:informatoreMS20/core/models/distretto.dart';
 import 'package:informatoreMS20/core/models/fascia_oraria.dart';
 import 'package:informatoreMS20/core/models/medico.dart';
 import 'package:informatoreMS20/core/models/specializzazione.dart';
 
-/// Riga compatta di un appuntamento, condivisa da "Pianifica" e "Gestisci".
+/// Riga compatta di un appuntamento, condivisa da "Pianifica", "Gestisci" e
+/// dalla lista del giorno del "Calendario".
 ///
 /// Layout: blocco orario a sinistra, poi tre righe — nome del medico con il
-/// chip dello stato e l'icona della specializzazione, indirizzo · distretto,
+/// chip dello stato e l'icona della specializzazione, indirizzo - zona,
 /// telefono.
 ///
 /// Lo stato è indicato in due modi, sempre: il chip con l'etichetta accanto al
@@ -28,7 +28,7 @@ class AppuntamentoRigaCompatta extends StatelessWidget {
     required this.medico,
     this.specializzazione,
     this.fascia,
-    this.distretto,
+    this.zona,
     this.mostraData = false,
     this.azioneFiltro,
     required this.onTap,
@@ -39,7 +39,10 @@ class AppuntamentoRigaCompatta extends StatelessWidget {
   final Medico? medico;
   final Specializzazione? specializzazione;
   final FasciaOraria? fascia;
-  final Distretto? distretto;
+
+  /// Nome della zona della [fascia], risolto dal chiamante. Compare accanto
+  /// all'indirizzo senza etichetta.
+  final String? zona;
 
   /// Riga della data (gg/mm) sopra l'orario nel blocco a sinistra.
   final bool mostraData;
@@ -75,18 +78,15 @@ class AppuntamentoRigaCompatta extends StatelessWidget {
     final hasTelefono = telefono != null && telefono.isNotEmpty;
 
     final indirizzo = fascia?.indirizzo?.trim();
-    // Variabile locale: la promozione a non-null non funziona su un campo
-    // pubblico della classe, solo su una variabile locale.
-    final distrettoCorrente = distretto;
+    final zonaCorrente = zona?.trim();
 
-    // Sotto il nome una riga sola: indirizzo · distretto. La struttura è
-    // volutamente omessa (l'indirizzo identifica già il luogo) per tenere la
-    // card bassa.
+    // Sotto il nome una riga sola: indirizzo - zona, senza etichette. La
+    // struttura è volutamente omessa (l'indirizzo identifica già il luogo)
+    // per tenere la card bassa.
     final rigaIndirizzo = [
       if (indirizzo != null && indirizzo.isNotEmpty) indirizzo,
-      if (distrettoCorrente != null)
-        'Distr. ${distrettoCorrente.campoDescrittivo}',
-    ].join(' · ');
+      if (zonaCorrente != null && zonaCorrente.isNotEmpty) zonaCorrente,
+    ].join(' - ');
 
     final card = Card(
       margin: EdgeInsets.zero,

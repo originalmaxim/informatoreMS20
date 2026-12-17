@@ -6,14 +6,16 @@ import 'package:informatoreMS20/core/models/distretto.dart';
 import 'package:informatoreMS20/core/models/fascia_oraria.dart';
 import 'package:informatoreMS20/core/models/medico.dart';
 import 'package:informatoreMS20/core/models/specializzazione.dart';
+import 'package:informatoreMS20/core/models/zona.dart';
 import 'package:informatoreMS20/presentation/providers/calendario_provider.dart';
 import 'package:informatoreMS20/presentation/providers/distretto_provider.dart';
 import 'package:informatoreMS20/presentation/providers/medici_provider.dart';
 import 'package:informatoreMS20/presentation/providers/specializzazione_provider.dart';
+import 'package:informatoreMS20/presentation/providers/zone_provider.dart';
 import 'package:informatoreMS20/presentation/screens/appuntamenti_concordati_screen.dart';
 
 /// Regressione di layout: la card di "Gestisci" è stata compattata (icona
-/// specializzazione accanto al nome, indirizzo e distretto su una sola riga).
+/// specializzazione accanto al nome, indirizzo e zona su una sola riga).
 /// Qui si verifica che con dati reali e un telefono lungo la card non trabocchi
 /// e che l'altezza resti contenuta.
 void main() {
@@ -37,10 +39,13 @@ void main() {
     indirizzo: 'Via Guglielmo Marconi 128, Milano',
   );
 
+  // Data relativa a oggi: Gestisci mostra solo gli appuntamenti da oggi in
+  // avanti, quindi una data fissa scade e fa fallire il test il giorno dopo.
+  final domani = DateTime.now().add(const Duration(days: 1));
   final app = CalendarioAppuntamento(
     id: 'a1',
     medicoId: 'm1',
-    data: DateTime(2026, 12, 4, 9, 30),
+    data: DateTime(domani.year, domani.month, domani.day, 9, 30),
     stato: StatoCalendario.concordato,
     fasciaOrariaId: 'f1',
   );
@@ -60,6 +65,11 @@ void main() {
           ],
         ),
         fasceOrarieProvider.overrideWith((ref) async => [fascia]),
+        zoneProvider.overrideWith(
+          (ref) async => const [
+            Zona(id: 'z1', nome: 'Zona Nord', coloreHex: '#0066CC'),
+          ],
+        ),
         distrettoProvider.overrideWith(
           (ref) async => const [
             Distretto(
@@ -75,7 +85,7 @@ void main() {
     );
   }
 
-  testWidgets('la card compatta non trabocca e mostra indirizzo e distretto',
+  testWidgets('la card compatta non trabocca e mostra indirizzo e zona',
       (tester) async {
     // Larghezza volutamente stretta: è il caso che fa traboccare una Row.
     tester.view.physicalSize = const Size(420, 900);
@@ -93,9 +103,9 @@ void main() {
     expect(find.text('Cardiologia'), findsNothing,
         reason: 'il nome della specializzazione non deve più occupare una riga');
 
-    // Indirizzo e distretto sulla STESSA riga, separati da " · ".
+    // Indirizzo e zona sulla STESSA riga, separati da " - " e senza etichette.
     expect(
-      find.text('Via Guglielmo Marconi 128, Milano · Distr. 7 - Milano Centro'),
+      find.text('Via Guglielmo Marconi 128, Milano - Zona Nord'),
       findsOneWidget,
     );
 
@@ -115,7 +125,7 @@ void main() {
     await tester.pumpWidget(build());
     await tester.pumpAndSettle();
 
-    // Con nome + indirizzo/distretto + telefono su 3 righe la card misura
+    // Con nome + indirizzo/zona + telefono su 3 righe la card misura
     // ~72px, contro i ~150px del layout originale (che spendeva una riga per
     // il nome della specializzazione e una per la struttura).
     final altezza = tester.getSize(find.byType(Card).first).height;

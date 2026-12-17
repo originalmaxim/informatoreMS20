@@ -25,6 +25,9 @@ Questa cartella contiene i due script per:
 | `add_catalogo_prodotti.sql` | Aggiunge il catalogo (`categorie`, `prodotti`, `attributi`, `varianti`) a un database esistente. |
 | `export_medici_fasce.py` | Esporta medici e fasce in Excel (una riga per fascia, ID in fondo). |
 | `import_catalogo.py` | Importa il catalogo Aquavis (`catalogo.json`) in `categorie`, `prodotti`, `attributi`, `varianti`. |
+| `backup_db.py` | Backup logico di schema e dati (JSON + SQL), senza `pg_dump`. |
+| `backup_pg_dump.ps1` | Backup con `pg_dump` (client da pgAdmin 4 o binari portatili), file `.dump` con timestamp. |
+| `restore_db.py` | Ripristina un backup fatto da `backup_db.py`. |
 
 ## 1. Preparazione
 
@@ -162,6 +165,108 @@ finiscono nella categoria **"senza categoria"**, creata dallo script se non
 esiste. Lo script adegua da solo le larghezze delle colonne
 che il catalogo reale supera (`prodotti.nome` -> text, `attributi.nome`/
 `varianti.attrib` -> varchar(20), `varianti.valore` -> varchar(100)).
+
+## Backup e ripristino del database
+
+Navicat Lite non include il backup e il piano Supabase gratuito non ha backup
+automatici: finché resta il piano gratuito i backup vanno fatti da qui.
+
+### Backup con gli script (nessun programma da installare)
+
+```powershell
+cd scripts/supabase
+.\.venv\Scripts\Activate.ps1
+
+python backup_db.py                          # backup completo, poi zip
+python backup_db.py --output D:\backup\aquavis
+python backup_db.py --format json            # solo JSON (per restore_db.py)
+python backup_db.py --format sql             # solo SQL (per Navicat/SQL Editor)
+python backup_db.py --no-zip                 # lascia la cartella senza zip
+```
+
+Crea `backups/backup_<anno><mese><giorno>_<ora><minuti><secondi>/` (e lo `.zip`
+accanto) con:
+
+| File | Contenuto |
+|---|---|
+| `schema.sql` | DDL completo: tabelle, colonne, indici, foreign key, trigger `updatedAt`, RLS, grant, publication realtime. Ricavato da `create_tables.py`. |
+| `dati.sql` | `insert` di tutte le righe, in ordine padre → figlio, più `setval` delle sequenze identity. Si esegue da Navicat Lite o dallo SQL Editor di Supabase. |
+| `json/<tabella>.json` | Una tabella per file (`colonne` + `righe`), letto da `restore_db.py`. |
+| `manifest.json` | Data, database di provenienza, righe per tabella. |
+
+Lo script elenca **tutte** le tabelle dello schema `public`, comprese quelle
+che non conosce (avvisa se ne trova). Il backup contiene dati personali: la
+cartella `backups/` è in `.gitignore`, non caricarla su servizi pubblici.
+
+### Ripristino
+
+```powershell
+# su un database già inizializzato (schema presente)
+python restore_db.py --input backups\backup_20261211_102234.zip
+
+# anche lo schema, se il database è nuovo o vuoto
+python restore_db.py --input backups\backup_20261211_102234.zip --schema
+```
+
+Il ripristino **svuota e riscrive** le tabelle presenti nel backup, in una sola
+transazione: se qualcosa fallisce fa rollback e il database resta com'era.
+Chiede conferma (scrivi `SI`); `--yes` la salta. Le tabelle assenti dal
+database ma vuote nel backup (le vecchie `appuntamenti`/`storico_appuntamenti`)
+vengono saltate con un avviso; se una tabella assente **contiene righe** lo
+script si ferma.
+
+In alternativa `dati.sql` è un file SQL normale: si apre in Navicat Lite e si
+esegue sullo schema ricreato con `create_tables.py` (o con `schema.sql`).
+
+### Backup con `pg_dump` (consigliato)
+
+`pg_dump` è lo strumento "ufficiale" e cattura anche cose fuori da
+`create_tables.py` (funzioni, estensioni, grant particolari).
+
+Su Windows **pgAdmin 4 include già i binari client** (`pg_dump` 18.x): non serve
+installare il server né altro PostgreSQL. Lo script li trova da solo:
+
+```powershell
+# default: scripts/supabase/backups/backup_<timestamp>.dump (ignorato da git)
+.\backup_pg_dump.ps1
+
+# percorso esplicito
+.\backup_pg_dump.ps1 -Output D:\backup\aquavis.dump
+
+# client in un percorso non standard
+.\backup_pg_dump.ps1 -PgDump C:\tools\pgsql\bin\pg_dump.exe
+```
+
+Lo script legge `SUPABASE_DB_URL` da `.env` (oppure dall'ambiente o da
+`-DatabaseUrl`), cerca `pg_dump` in pgAdmin 4, `C:\tools\pgsql\bin`,
+`%ProgramFiles%\PostgreSQL` e nel `PATH`, e **non sovrascrive mai** un file
+esistente. La password non viene stampata.
+
+Equivale a:
+
+```powershell
+# la connection string sta in .env (Session pooler, porta 5432)
+$env:SUPABASE_DB_URL = (Get-Content .env | Select-String '^SUPABASE_DB_URL=').ToString().Split('=',2)[1]
+
+& 'C:\Program Files\pgAdmin 4\runtime\pg_dump.exe' $env:SUPABASE_DB_URL `
+  --schema=public --no-owner --no-privileges `
+  -Fc -f "backup_$(Get-Date -Format yyyyMMdd_HHmmss).dump"
+```
+
+Ripristino (lo script stampa il comando già con il percorso giusto):
+
+```powershell
+& 'C:\Program Files\pgAdmin 4\runtime\pg_restore.exe' --clean --if-exists `
+  --no-owner --no-privileges -d $env:SUPABASE_DB_URL backup_....dump
+```
+
+Se preferisci non usare pgAdmin, gli stessi eseguibili arrivano con l'archivio
+portatile «PostgreSQL Binaries» (zip, nessuna installazione): punta `-PgDump`
+alla sua cartella `bin`, oppure mettila nel `PATH`.
+
+Usa la porta **5432** (Session pooler): il transaction pooler (6543) non
+supporta `pg_dump`. Il file `.dump` è binario ma va trattato come i JSON: dati
+personali, non committarlo (`.gitignore` lo esclude già).
 
 ## Note e limiti
 

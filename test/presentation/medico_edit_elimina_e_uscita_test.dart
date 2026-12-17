@@ -129,12 +129,10 @@ void main() {
 
     await apriScheda(tester, c);
 
-    // Modifica la fascia senza premere "Salva".
+    // Modifica la fascia senza premere "Salva". La scheda si apre diretta:
+    // da qui l'orario non chiede più due orologi prima del dialogo, si cambia
+    // dentro la scheda stessa.
     await tester.tap(find.byIcon(Icons.edit).first);
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('OK')); // time picker inizio
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('OK')); // time picker fine
     await tester.pumpAndSettle();
     await tester.enterText(
       find.widgetWithText(TextFormField, 'Indirizzo'),

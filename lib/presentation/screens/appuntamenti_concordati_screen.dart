@@ -6,12 +6,13 @@ import 'package:informatoreMS20/core/models/distretto.dart';
 import 'package:informatoreMS20/core/models/fascia_oraria.dart';
 import 'package:informatoreMS20/data/remote/data_errors.dart';
 import 'package:informatoreMS20/presentation/providers/medici_provider.dart';
-import 'package:informatoreMS20/presentation/providers/distretto_provider.dart';
 import 'package:informatoreMS20/presentation/providers/calendario_provider.dart';
 import 'package:informatoreMS20/presentation/providers/specializzazione_provider.dart';
 import 'package:informatoreMS20/presentation/providers/area_provider.dart';
+import 'package:informatoreMS20/presentation/providers/asl_selezionate_provider.dart';
 import 'package:informatoreMS20/presentation/providers/distretti_selezionati_provider.dart';
 import 'package:informatoreMS20/presentation/providers/stati_selezionati_provider.dart';
+import 'package:informatoreMS20/presentation/providers/zone_provider.dart';
 import 'package:informatoreMS20/presentation/providers/zone_selezionate_provider.dart';
 import 'package:informatoreMS20/presentation/widgets/appuntamento_dettaglio_dialog.dart';
 import 'package:informatoreMS20/presentation/widgets/appuntamento_riga.dart';
@@ -74,6 +75,7 @@ class _AppuntamentiConcordatiScreenState
     // Stato corrente dei filtri: serve per decidere se mostrare "Reset filtri"
     // nello stato vuoto, e per rimettere tutto a zero.
     final filtriAttivi =
+        ref.watch(aslSelezionateProvider).isNotEmpty ||
         ref.watch(distrettiSelezionatiProvider).isNotEmpty ||
         ref.watch(zoneSelezionateProvider).isNotEmpty ||
         ref.watch(areeSelezionateProvider).isNotEmpty ||
@@ -106,6 +108,7 @@ class _AppuntamentiConcordatiScreenState
           // bastano Pianifica (dove si confermano) e il "Nuovo appuntamento".
           TripleFilterRow(
             mostraFiltroStati: true,
+            mostraFiltroAsl: true,
             statiDisponibili: _statiDisponibili,
           ),
           _buildFilterRow(),
@@ -215,10 +218,11 @@ class _AppuntamentiConcordatiScreenState
     final mediciAsync = ref.watch(mediciProvider);
     final specialMap = ref.watch(specializzazioneByIdProvider);
     final fasceById = ref.watch(fasciaByIdProvider);
-    final distrettoByCodice = ref.watch(distrettoByCodiceProvider);
+    final zonaById = ref.watch(zonaByIdProvider);
     final fasciaPrincipaleMap = ref.watch(fasciaPrincipaleProvider);
     final zonaPerMedico = ref.watch(zonaPerMedicoProvider);
     final distrettoPerMedico = ref.watch(distrettoPerMedicoProvider);
+    final aslSelezionate = ref.watch(aslSelezionateProvider);
     final distrettiSelezionati = ref.watch(distrettiSelezionatiProvider);
     final zoneSelezionate = ref.watch(zoneSelezionateProvider);
     final areeSelezionate = ref.watch(areeSelezionateProvider);
@@ -228,6 +232,7 @@ class _AppuntamentiConcordatiScreenState
       data: (appuntamenti) {
         final filtrati = _filter(
           appuntamenti,
+          aslSelezionate: aslSelezionate,
           distrettiSelezionati: distrettiSelezionati,
           zoneSelezionate: zoneSelezionate,
           areeSelezionate: areeSelezionate,
@@ -276,9 +281,7 @@ class _AppuntamentiConcordatiScreenState
                         ? specialMap[medico.specializzazioneId]
                         : null,
                     fascia: fascia,
-                    distretto: fascia != null
-                        ? distrettoByCodice[fascia.distrettoId]
-                        : null,
+                    zona: fascia != null ? zonaById[fascia.zonaId]?.nome : null,
                     onTap: () => _apriDettaglio(app),
                     // L'eliminazione è offerta solo sugli appuntamenti salvati
                     // in tabella. I proposti non arrivano qui (la lista li
@@ -344,6 +347,7 @@ class _AppuntamentiConcordatiScreenState
       _rangePreset = _DateRangePreset.daOggi;
       _customRange = null;
     });
+    ref.read(aslSelezionateProvider.notifier).clearAll();
     ref.read(distrettiSelezionatiProvider.notifier).clearAll();
     ref.read(zoneSelezionateProvider.notifier).clearAll();
     ref.read(areeSelezionateProvider.notifier).clearAll();
@@ -356,6 +360,7 @@ class _AppuntamentiConcordatiScreenState
   /// date e la ricerca libera, che qui restano.
   List<CalendarioAppuntamento> _filter(
     List<CalendarioAppuntamento> tutti, {
+    required Set<int> aslSelezionate,
     required Set<int> distrettiSelezionati,
     required Set<String> zoneSelezionate,
     required Set<String> areeSelezionate,
@@ -383,11 +388,19 @@ class _AppuntamentiConcordatiScreenState
     // Filtri anagrafici: se non c'è nessuna selezione si salta tutto il
     // lavoro di lookup (comportamento identico, solo più rapido).
     final hasFiltri =
+        aslSelezionate.isNotEmpty ||
         distrettiSelezionati.isNotEmpty ||
         zoneSelezionate.isNotEmpty ||
         areeSelezionate.isNotEmpty;
     if (hasFiltri) {
       result = result.where((a) {
+        if (aslSelezionate.isNotEmpty) {
+          final distretto = distrettoPerMedico[a.medicoId];
+          if (distretto == null ||
+              !aslSelezionate.contains(distretto.codiceAsl)) {
+            return false;
+          }
+        }
         if (zoneSelezionate.isNotEmpty &&
             !zoneSelezionate.contains(zonaPerMedico[a.medicoId])) {
           return false;

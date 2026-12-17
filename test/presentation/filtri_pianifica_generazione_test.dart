@@ -17,6 +17,8 @@ import 'package:informatoreMS20/presentation/providers/sync_provider.dart'
 import 'package:informatoreMS20/data/preferences/preferenze_store.dart';
 import 'package:informatoreMS20/presentation/providers/area_provider.dart'
     show AreeSelezionateNotifier;
+import 'package:informatoreMS20/presentation/providers/asl_selezionate_provider.dart'
+    show AslSelezionateNotifier;
 import 'package:informatoreMS20/presentation/providers/distretti_selezionati_provider.dart'
     show DistrettiSelezionatiNotifier;
 import 'package:informatoreMS20/presentation/providers/zone_selezionate_provider.dart'
@@ -55,6 +57,7 @@ void main() {
   /// Container con un repository vuoto (o con [esistenti]) e un solo medico
   /// al giorno: con un posto solo si vede subito CHI lo occupa.
   ProviderContainer container({
+    Set<int> asl = const {},
     Set<int> distretti = const {},
     Set<String> zone = const {},
     Set<String> aree = const {},
@@ -67,13 +70,16 @@ void main() {
         distrettoProvider.overrideWith(
           (ref) async => const [
             Distretto(codice: 1, nrDistretto: 1, nome: 'Uno', codiceAsl: 1),
-            Distretto(codice: 2, nrDistretto: 2, nome: 'Due', codiceAsl: 1),
+            Distretto(codice: 2, nrDistretto: 2, nome: 'Due', codiceAsl: 2),
           ],
         ),
         periodiNonLavorativiProvider.overrideWith((ref) async => const []),
         calendarioRepositoryProvider
             .overrideWithValue(_RepoAppuntamenti(esistenti)),
         maxMediciPerGiornoProvider.overrideWith((ref) => _MaxUno()),
+        aslPianificaProvider.overrideWith(
+          (ref) => AslSelezionateNotifier()..replaceAll(asl),
+        ),
         distrettiPianificaProvider.overrideWith(
           (ref) => DistrettiSelezionatiNotifier()..replaceAll(distretti),
         ),
@@ -108,6 +114,21 @@ void main() {
       proposte.map((a) => a.medicoId).toSet(),
       {'m1'},
       reason: 'm2 è del distretto 2: non deve ricevere proposte',
+    );
+  });
+
+  test('ASL 1: proposte solo per il medico della ASL 1', () async {
+    final c = container(asl: {1});
+    addTearDown(c.dispose);
+
+    final proposte = (await c.read(calendarioProvider.future))
+        .where((a) => a.stato == StatoCalendario.proposto)
+        .toList();
+    expect(proposte, isNotEmpty);
+    expect(
+      proposte.map((a) => a.medicoId).toSet(),
+      {'m1'},
+      reason: 'la ASL si risolve dal distretto della fascia: m2 è in ASL 2',
     );
   });
 

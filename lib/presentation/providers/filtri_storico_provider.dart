@@ -2,6 +2,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:informatoreMS20/core/models/calendario_appuntamento.dart';
 import 'package:informatoreMS20/presentation/providers/area_provider.dart'
     show AreeSelezionateNotifier;
+import 'package:informatoreMS20/presentation/providers/asl_selezionate_provider.dart'
+    show AslSelezionateNotifier;
 import 'package:informatoreMS20/presentation/providers/distretti_selezionati_provider.dart'
     show DistrettiSelezionatiNotifier;
 import 'package:informatoreMS20/presentation/providers/stati_selezionati_provider.dart'
@@ -17,6 +19,11 @@ import 'package:informatoreMS20/presentation/providers/zone_selezionate_provider
 // appuntamenti conclusi, quindi i provider condivisi non sarebbero adatti
 // nemmeno come valori di partenza.
 // ────────────────────────────────────────────────────────────────────────────
+
+final aslStoricoProvider =
+    StateNotifierProvider<AslSelezionateNotifier, Set<int>>((ref) {
+  return AslSelezionateNotifier();
+});
 
 final distrettiStoricoProvider =
     StateNotifierProvider<DistrettiSelezionatiNotifier, Set<int>>((ref) {

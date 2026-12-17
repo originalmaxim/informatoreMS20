@@ -12,6 +12,7 @@ import 'package:informatoreMS20/presentation/providers/specializzazione_provider
 import 'package:informatoreMS20/presentation/providers/zone_provider.dart';
 import 'package:informatoreMS20/presentation/providers/zone_selezionate_provider.dart';
 import 'package:informatoreMS20/presentation/providers/area_provider.dart';
+import 'package:informatoreMS20/presentation/providers/asl_selezionate_provider.dart';
 import 'package:informatoreMS20/presentation/widgets/triple_filter_row.dart';
 import 'medico_edit_screen.dart';
 import 'package:informatoreMS20/presentation/widgets/app_bar_titolo.dart';
@@ -108,8 +109,8 @@ class _MediciListScreenState extends ConsumerState<MediciListScreen> {
         children: [
           // Barra di ricerca
           _buildSearchBar(),
-          // Filtri distretto / zona / area
-          const TripleFilterRow(),
+          // Filtri ASL / distretto / zona / area (provider condivisi)
+          const TripleFilterRow(mostraFiltroAsl: true),
           const Divider(height: 1),
           // Lista medici
           Expanded(
@@ -187,13 +188,15 @@ class _MediciListScreenState extends ConsumerState<MediciListScreen> {
     );
   }
 
-  /// Filtra i medici in base a ricerca, distretti, zone e aree selezionate.
+  /// Filtra i medici in base a ricerca, ASL, distretti, zone e aree.
   List<Medico> _filtraMedici(List<Medico> medici) {
+    final aslSelezionate = ref.watch(aslSelezionateProvider);
     final distrettiSelezionati = ref.watch(distrettiSelezionatiProvider);
     final zoneSelezionate = ref.watch(zoneSelezionateProvider);
     final areeSelezionate = ref.watch(areeSelezionateProvider);
     final mostraDisattivati = ref.watch(mostraMediciDisattivatiProvider);
     final fasciaPrincipaleMap = ref.watch(fasciaPrincipaleProvider);
+    final distrettoByCodice = ref.watch(distrettoByCodiceProvider);
     final zoneMap = ref.watch(zonaByIdProvider);
     final areaById = ref.watch(areaByIdProvider);
 
@@ -203,6 +206,17 @@ class _MediciListScreenState extends ConsumerState<MediciListScreen> {
     // e si modificano solo su richiesta esplicita.
     if (!mostraDisattivati) {
       result = result.where((m) => !m.disattivato);
+    }
+
+    // Filtro per ASL: si risolve dal distretto della fascia principale.
+    if (aslSelezionate.isNotEmpty) {
+      result = result.where((m) {
+        final fascia = fasciaPrincipaleMap[m.id];
+        if (fascia == null) return false;
+        final distretto = distrettoByCodice[fascia.distrettoId];
+        return distretto != null &&
+            aslSelezionate.contains(distretto.codiceAsl);
+      });
     }
 
     // Filtro per distretti (usa la mappa O(1))
@@ -288,12 +302,14 @@ class _MediciListScreenState extends ConsumerState<MediciListScreen> {
   }
 
   Widget _emptyState(BuildContext context) {
+    final aslSelezionate = ref.watch(aslSelezionateProvider);
     final distrettiSelezionati = ref.watch(distrettiSelezionatiProvider);
     final zoneSelezionate = ref.watch(zoneSelezionateProvider);
     final areeSelezionate = ref.watch(areeSelezionateProvider);
     final mostraDisattivati = ref.watch(mostraMediciDisattivatiProvider);
 
-    final bool hasFiltri = distrettiSelezionati.isNotEmpty ||
+    final bool hasFiltri = aslSelezionate.isNotEmpty ||
+        distrettiSelezionati.isNotEmpty ||
         zoneSelezionate.isNotEmpty ||
         areeSelezionate.isNotEmpty ||
         _searchQuery.isNotEmpty;
@@ -341,6 +357,7 @@ class _MediciListScreenState extends ConsumerState<MediciListScreen> {
             const SizedBox(height: 12),
             TextButton.icon(
               onPressed: () {
+                ref.read(aslSelezionateProvider.notifier).clearAll();
                 ref.read(distrettiSelezionatiProvider.notifier).clearAll();
                 ref.read(zoneSelezionateProvider.notifier).clearAll();
                 ref.read(areeSelezionateProvider.notifier).clearAll();

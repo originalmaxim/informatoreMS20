@@ -1,33 +1,52 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:informatoreMS20/core/models/distretto.dart';
 import 'package:informatoreMS20/core/models/fascia_oraria.dart';
 import 'package:informatoreMS20/core/models/medico.dart';
 import 'package:informatoreMS20/presentation/providers/area_provider.dart'
     show AreeSelezionateNotifier;
+import 'package:informatoreMS20/presentation/providers/asl_selezionate_provider.dart'
+    show AslSelezionateNotifier;
 import 'package:informatoreMS20/presentation/providers/distretti_selezionati_provider.dart'
     show DistrettiSelezionatiNotifier;
 import 'package:informatoreMS20/presentation/providers/zone_selezionate_provider.dart'
     show ZoneSelezionateNotifier;
 
-/// Filtri Distretto / Zona / Area attivi. Vuoto = nessun filtro.
+/// Filtri ASL / Distretto / Zona / Area attivi. Vuoto = nessun filtro.
 class StatoFiltri {
   const StatoFiltri({
+    required this.asl,
     required this.distretti,
     required this.zone,
     required this.aree,
   });
 
+  final Set<int> asl;
   final Set<int> distretti;
   final Set<String> zone;
   final Set<String> aree;
 
-  bool get vuoto => distretti.isEmpty && zone.isEmpty && aree.isEmpty;
+  bool get vuoto =>
+      asl.isEmpty && distretti.isEmpty && zone.isEmpty && aree.isEmpty;
 }
 
-/// true se [fascia] rientra nei filtri Distretto / Zona / Area impostati.
+/// true se [fascia] rientra nei filtri ASL / Distretto / Zona / Area impostati.
 ///
-/// Le tre condizioni si sommano (AND): con due selezioni servono entrambe.
-bool fasciaPassaFiltri(FasciaOraria fascia, StatoFiltri filtri) {
+/// Le condizioni si sommano (AND): con due selezioni servono entrambe. La ASL
+/// non è un campo della fascia: si risolve dal suo distretto tramite
+/// [distrettoByCodice] (`codice` → distretto, ciascuno con il proprio
+/// `codiceAsl`).
+bool fasciaPassaFiltri(
+  FasciaOraria fascia,
+  StatoFiltri filtri, {
+  Map<int, Distretto> distrettoByCodice = const {},
+}) {
   if (filtri.vuoto) return true;
+  if (filtri.asl.isNotEmpty) {
+    final distretto = distrettoByCodice[fascia.distrettoId];
+    if (distretto == null || !filtri.asl.contains(distretto.codiceAsl)) {
+      return false;
+    }
+  }
   if (filtri.distretti.isNotEmpty &&
       !filtri.distretti.contains(fascia.distrettoId)) {
     return false;
@@ -42,7 +61,7 @@ bool fasciaPassaFiltri(FasciaOraria fascia, StatoFiltri filtri) {
   return true;
 }
 
-/// true se [medico] passa i filtri Distretto / Zona / Area.
+/// true se [medico] passa i filtri ASL / Distretto / Zona / Area.
 ///
 /// Il riferimento è la **fascia principale** del medico (nr = 0), la stessa
 /// che usano l'elenco Medici e i filtri di Pianifica: un medico può avere più
@@ -50,14 +69,19 @@ bool fasciaPassaFiltri(FasciaOraria fascia, StatoFiltri filtri) {
 bool passaFiltriMedico(
   Medico medico,
   StatoFiltri filtri,
-  Map<String, FasciaOraria> fasciaPrincipalePerMedico,
-) {
+  Map<String, FasciaOraria> fasciaPrincipalePerMedico, {
+  Map<int, Distretto> distrettoByCodice = const {},
+}) {
   if (filtri.vuoto) return true;
   final fascia = fasciaPrincipalePerMedico[medico.id];
   // Senza fascia principale il medico non ha una zona/distretto/area di
   // riferimento: non può passare un filtro impostato su quelli.
   if (fascia == null) return false;
-  return fasciaPassaFiltri(fascia, filtri);
+  return fasciaPassaFiltri(
+    fascia,
+    filtri,
+    distrettoByCodice: distrettoByCodice,
+  );
 }
 
 // ────────────────────────────────────────────────────────────────────────────
@@ -72,6 +96,11 @@ bool passaFiltriMedico(
 // `area_provider`): prima erano gli stessi e una selezione fatta in Pianifica
 // svuotava anche Gestisci, senza che se ne capisse il perché.
 // ────────────────────────────────────────────────────────────────────────────
+
+final aslPianificaProvider =
+    StateNotifierProvider<AslSelezionateNotifier, Set<int>>((ref) {
+  return AslSelezionateNotifier();
+});
 
 final distrettiPianificaProvider =
     StateNotifierProvider<DistrettiSelezionatiNotifier, Set<int>>((ref) {
@@ -92,6 +121,7 @@ final areePianificaProvider =
 /// schermata.
 final statoFiltriPianificaProvider = Provider<StatoFiltri>((ref) {
   return StatoFiltri(
+    asl: ref.watch(aslPianificaProvider),
     distretti: ref.watch(distrettiPianificaProvider),
     zone: ref.watch(zonePianificaProvider),
     aree: ref.watch(areePianificaProvider),

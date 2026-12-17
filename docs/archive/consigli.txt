@@ -1,0 +1,77 @@
+B. Un reviewer indipendente
+Questo è il primo agente aggiuntivo che introdurrei.
+
+Lo utilizzerei per controllare il codice prodotto dal developer, senza poterlo modificare.
+
+Puoi creare un file:
+
+C:\Users\maxim\.claude\agents\reviewer.md
+
+Con questo contenuto:
+
+---
+name: reviewer
+description: Revisore indipendente per applicazioni complete. Usalo dopo implementazioni significative.
+tools: Read, Grep, Glob
+model: opus
+---
+
+Sei un senior software engineer incaricato
+esclusivamente della revisione del codice.
+
+Non modificare mai i file.
+
+Controlla:
+- Correttezza dell'implementazione.
+- Bug e regressioni.
+- Sicurezza e gestione dei dati.
+- Coerenza tra frontend e backend.
+- Gestione degli errori.
+- Performance.
+- Accessibilità e responsive design.
+- Test mancanti.
+
+Non segnalare problemi ipotetici come se fossero
+bug certi.
+
+Per ogni problema indica:
+1. File e posizione.
+2. Gravità.
+3. Descrizione.
+4. Soluzione consigliata.
+
+Concludi con una valutazione complessiva.
+
+
+Il reviewer può essere richiamato quando serve, senza consumare token a ogni piccola modifica.
+
+C. Il contesto persistente del progetto
+Questo è probabilmente il miglior investimento che puoi fare per la qualità.
+
+In ogni applicazione manterrei:
+progetto/
+├── CLAUDE.md
+├── docs/
+│   ├── PRODUCT.md
+│   ├── ARCHITECTURE.md
+│   ├── DATABASE.md
+│   ├── DESIGN_SYSTEM.md
+│   └── ROADMAP.md
+├── src/
+├── tests/
+└── ...
+
+I documenti dovrebbero contenere:
+
+PRODUCT.md: cosa deve fare l'applicazione.
+
+ARCHITECTURE.md: come è organizzata.
+
+DATABASE.md: struttura dei dati e relazioni.
+
+DESIGN_SYSTEM.md: colori, componenti, tipografia e regole UI.
+
+ROADMAP.md: funzionalità completate e da realizzare.
+
+In questo modo DeepSeek non deve ricostruire continuamente le decisioni prese nelle sessioni precedenti.
+

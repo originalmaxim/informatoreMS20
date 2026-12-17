@@ -6,10 +6,12 @@ import 'package:informatoreMS20/core/models/distretto.dart';
 import 'package:informatoreMS20/core/models/fascia_oraria.dart';
 import 'package:informatoreMS20/core/models/medico.dart';
 import 'package:informatoreMS20/core/models/specializzazione.dart';
+import 'package:informatoreMS20/core/models/zona.dart';
 import 'package:informatoreMS20/presentation/providers/calendario_provider.dart';
 import 'package:informatoreMS20/presentation/providers/distretto_provider.dart';
 import 'package:informatoreMS20/presentation/providers/medici_provider.dart';
 import 'package:informatoreMS20/presentation/providers/specializzazione_provider.dart';
+import 'package:informatoreMS20/presentation/providers/zone_provider.dart';
 import 'package:informatoreMS20/presentation/screens/calendario_mese_screen.dart';
 import 'package:informatoreMS20/presentation/widgets/appuntamento_riga.dart';
 import 'package:table_calendar/table_calendar.dart';
@@ -61,6 +63,11 @@ void main() {
           ],
         ),
         fasceOrarieProvider.overrideWith((ref) async => [fascia]),
+        zoneProvider.overrideWith(
+          (ref) async => const [
+            Zona(id: 'z1', nome: 'Zona Nord', coloreHex: '#0066CC'),
+          ],
+        ),
         distrettoProvider.overrideWith(
           (ref) async => const [
             Distretto(
@@ -126,9 +133,10 @@ void main() {
 
     expect(find.byType(AppuntamentoRigaCompatta), findsOneWidget);
     expect(find.text('Dott. Luca Verdi'), findsOneWidget);
-    // La riga compatta porta indirizzo e distretto, come in Gestisci.
+    // La riga compatta porta indirizzo e zona, senza etichette, come in
+    // Gestisci.
     expect(find.textContaining('Via Marconi 128'), findsOneWidget);
-    expect(find.textContaining('Distr. 7'), findsOneWidget);
+    expect(find.textContaining('Zona Nord'), findsOneWidget);
   });
 
   testWidgets('non c\'è più la ricerca medico', (tester) async {

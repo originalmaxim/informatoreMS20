@@ -1,6 +1,10 @@
 # Credenziali locali (NON committare)
 .env
 
+# Backup locali del database (possono contenere dati personali)
+backups/
+*.dump
+
 # Cache Python
 __pycache__/
 *.pyc

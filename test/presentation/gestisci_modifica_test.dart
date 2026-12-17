@@ -106,8 +106,15 @@ void main() {
     expect(find.byType(Dialog), findsOneWidget);
     expect(find.text('Modifica Appuntamento'), findsNothing);
 
-    // Mostra quello che la vecchia schermata non aveva.
-    expect(find.text('Via Roma 12, Milano'), findsOneWidget);
+    // Mostra quello che la vecchia schermata non aveva. Scoped al dialog: la
+    // stessa riga compatta sotto porta già l'indirizzo.
+    expect(
+      find.descendant(
+        of: find.byType(Dialog),
+        matching: find.text('Via Roma 12, Milano'),
+      ),
+      findsOneWidget,
+    );
     expect(find.text('Poliambulatorio San Carlo'), findsOneWidget);
     expect(find.text('333 1234567'), findsWidgets);
 

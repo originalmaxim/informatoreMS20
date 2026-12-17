@@ -43,7 +43,7 @@ class ProssimiAppuntamentiScreen extends ConsumerWidget {
     final zonaPerMedico = ref.watch(zonaPerMedicoProvider);
     // Per la card condivisa: struttura/indirizzo della fascia e distretto.
     final fasciaById = ref.watch(fasciaByIdProvider);
-    final distrettoByCodice = ref.watch(distrettoByCodiceProvider);
+    final zonaById = ref.watch(zonaByIdProvider);
     final specializzazioniMap = ref.watch(specializzazioneByIdProvider);
 
     final maxMedici = ref.watch(maxMediciPerGiornoProvider);
@@ -110,10 +110,12 @@ class ProssimiAppuntamentiScreen extends ConsumerWidget {
       ),
       body: Column(
         children: [
-          // Filtri distretto / zona / area / stato
+          // Filtri ASL / distretto / zona / area / stato
           TripleFilterRow(
             mostraFiltroStati: true,
+            mostraFiltroAsl: true,
             provider: FiltriProviders(
+              asl: aslPianificaProvider,
               distretti: distrettiPianificaProvider,
               zone: zonePianificaProvider,
               aree: areePianificaProvider,
@@ -184,9 +186,7 @@ class ProssimiAppuntamentiScreen extends ConsumerWidget {
                         ? specializzazioniMap[medico.specializzazioneId]
                         : null,
                     fascia: fascia,
-                    distretto: fascia != null
-                        ? distrettoByCodice[fascia.distrettoId]
-                        : null,
+                    zona: fascia != null ? zonaById[fascia.zonaId]?.nome : null,
                     // Le card di "Saltati" vengono da giorni diversi: senza la
                     // data sarebbero indistinguibili. Nei gruppi per giorno la
                     // data è già nell'intestazione, quindi sarebbe ripetuta.
@@ -366,6 +366,7 @@ class ProssimiAppuntamentiScreen extends ConsumerWidget {
 
     // "Togli filtri": lista completa, senza nessun criterio.
     if (scelta.criteri == null) {
+      ref.read(aslPianificaProvider.notifier).clearAll();
       ref.read(distrettiPianificaProvider.notifier).clearAll();
       ref.read(zonePianificaProvider.notifier).clearAll();
       ref.read(areePianificaProvider.notifier).clearAll();

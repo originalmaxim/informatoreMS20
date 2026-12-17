@@ -2,10 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:informatoreMS20/core/extensions/date_time_extension.dart';
 import 'package:informatoreMS20/core/models/calendario_appuntamento.dart';
+import 'package:informatoreMS20/core/models/distretto.dart';
 import 'package:informatoreMS20/core/models/fascia_oraria.dart';
 import 'package:informatoreMS20/core/models/medico.dart';
 import 'package:informatoreMS20/core/models/zona.dart';
 import 'package:informatoreMS20/presentation/providers/calendario_provider.dart';
+import 'package:informatoreMS20/presentation/providers/distretto_provider.dart';
 import 'package:informatoreMS20/presentation/providers/filtri_storico_provider.dart';
 import 'package:informatoreMS20/presentation/providers/medici_provider.dart';
 import 'package:informatoreMS20/presentation/providers/zone_provider.dart';
@@ -19,8 +21,10 @@ enum OrdinamentoStorico {
   /// Per data dell'appuntamento (default).
   appuntamento,
 
-  /// Per data di registrazione della riga (`dataCreazione`).
-  inserimento,
+  /// Per l'ultima scrittura della riga: `updatedAt` gestito dal database
+  /// (INSERT e ogni UPDATE), con ripiego su `dataCreazione` e poi sulla data
+  /// dell'appuntamento. Vedi `CalendarioAppuntamento.ultimaScrittura`.
+  ultimaModifica,
 }
 
 /// Storico appuntamenti: elenco cronologico degli appuntamenti **conclusi**
@@ -48,8 +52,10 @@ class StoricoFullScreen extends ConsumerStatefulWidget {
 class _StoricoFullScreenState extends ConsumerState<StoricoFullScreen> {
   /// Criterio di ordinamento della tabella. Entrambi **decrescenti** (dal più
   /// recente): lo storico si guarda all'indietro. Il default è la data
-  /// dell'appuntamento; "inserimento" usa `dataCreazione`, cioè quando la riga
-  /// è nata, utile per ritrovare l'ultimo lavoro fatto.
+  /// dell'appuntamento; "ultima modifica" usa `ultimaScrittura`, cioè l'ultimo
+  /// timestamp della riga (colonna `updatedAt`, scritta dal database sia
+  /// all'inserimento sia a ogni modifica), utile per ritrovare l'ultimo
+  /// lavoro fatto.
   OrdinamentoStorico _ordinamento = OrdinamentoStorico.appuntamento;
 
   /// Gli stati che lo storico può mostrare: i conclusi più concordato e
@@ -106,9 +112,9 @@ class _StoricoFullScreenState extends ConsumerState<StoricoFullScreen> {
                 child: const Text('Data appuntamento'),
               ),
               CheckedPopupMenuItem(
-                value: OrdinamentoStorico.inserimento,
-                checked: _ordinamento == OrdinamentoStorico.inserimento,
-                child: const Text('Data inserimento'),
+                value: OrdinamentoStorico.ultimaModifica,
+                checked: _ordinamento == OrdinamentoStorico.ultimaModifica,
+                child: const Text('Data ultima modifica'),
               ),
             ],
           ),
@@ -122,6 +128,7 @@ class _StoricoFullScreenState extends ConsumerState<StoricoFullScreen> {
           // di `TripleFilterRow`, così la riga resta una sola.
           TripleFilterRow(
             mostraFiltroStati: true,
+            mostraFiltroAsl: true,
             // Il filtro offre anche concordati e confermati (spenti di
             // default): lo storico li contiene, si chiederà di accenderli per
             // rivederli. "Proposto" no: non esiste in tabella.
@@ -133,6 +140,7 @@ class _StoricoFullScreenState extends ConsumerState<StoricoFullScreen> {
             ],
             mostraFiltroAree: false,
             provider: FiltriProviders(
+              asl: aslStoricoProvider,
               distretti: distrettiStoricoProvider,
               zone: zoneStoricoProvider,
               aree: areeStoricoProvider,
@@ -205,6 +213,8 @@ class _StoricoFullScreenState extends ConsumerState<StoricoFullScreen> {
     final medicoMap = ref.watch(medicoByIdProvider);
     final fasciaById = ref.watch(fasciaByIdProvider);
     final zonaById = ref.watch(zonaByIdProvider);
+    final distrettoByCodice = ref.watch(distrettoByCodiceProvider);
+    final aslSelezionate = ref.watch(aslStoricoProvider);
     final distrettiSelezionati = ref.watch(distrettiStoricoProvider);
     final zoneSelezionate = ref.watch(zoneStoricoProvider);
     final statiSelezionati = ref.watch(statiStoricoProvider);
@@ -215,6 +225,8 @@ class _StoricoFullScreenState extends ConsumerState<StoricoFullScreen> {
           tutti,
           medicoMap: medicoMap,
           fasciaById: fasciaById,
+          distrettoByCodice: distrettoByCodice,
+          aslSelezionate: aslSelezionate,
           distrettiSelezionati: distrettiSelezionati,
           zoneSelezionate: zoneSelezionate,
           statiSelezionati: statiSelezionati,
@@ -226,25 +238,26 @@ class _StoricoFullScreenState extends ConsumerState<StoricoFullScreen> {
 
         // Decrescente in entrambi i criteri: prima il più recente.
         // - `appuntamento`: `data` contiene giorno + ora, un confronto basta.
-        // - `inserimento`: `dataCreazione`; se manca (righe vecchie o importate)
-        //   si ripiega sulla data dell'appuntamento, così non finiscono in
-        //   fondo per un campo nullo.
+        // - `ultimaModifica`: l'ultimo timestamp della riga (`updatedAt`,
+        //   scritto dal database); se manca (riga accodata e non ancora
+        //   sincronizzata, import vecchi) si ripiega su `dataCreazione` e poi
+        //   sulla data dell'appuntamento, così non finiscono in fondo per un
+        //   campo nullo.
         final ordinati = List<CalendarioAppuntamento>.from(filtrati)
           ..sort(switch (_ordinamento) {
             OrdinamentoStorico.appuntamento =>
               (a, b) => b.data.compareTo(a.data),
-            OrdinamentoStorico.inserimento => (a, b) => (b.dataCreazione ??
-                    b.data)
-                .compareTo(a.dataCreazione ?? a.data),
+            OrdinamentoStorico.ultimaModifica => (a, b) =>
+                b.ultimaScrittura.compareTo(a.ultimaScrittura),
           });
 
         // Il giorno d'intestazione è quello del criterio attivo: ordinando per
-        // inserimento, raggruppare per data appuntamento farebbe ricomparire
+        // ultima modifica, raggruppare per data appuntamento farebbe ricomparire
         // la stessa intestazione a pezzi sparsi.
         DateTime giornoDi(CalendarioAppuntamento app) =>
             _ordinamento == OrdinamentoStorico.appuntamento
                 ? app.soloData
-                : (app.dataCreazione ?? app.data).dateOnly;
+                : app.ultimaScrittura.dateOnly;
 
         // Una riga per appuntamento, preceduta dall'intestazione quando cambia
         // il giorno: una lista piatta (niente Card, niente margini) per stare
@@ -257,8 +270,8 @@ class _StoricoFullScreenState extends ConsumerState<StoricoFullScreen> {
             righe.add(
               _IntestazioneGiorno(
                 data: giorno,
-                inserimento:
-                    _ordinamento == OrdinamentoStorico.inserimento,
+                ultimaModifica:
+                    _ordinamento == OrdinamentoStorico.ultimaModifica,
               ),
             );
             giornoPrecedente = giorno;
@@ -272,10 +285,10 @@ class _StoricoFullScreenState extends ConsumerState<StoricoFullScreen> {
               app: app,
               medico: medicoMap[app.medicoId],
               zona: zona,
-              // Con l'ordinamento per inserimento l'intestazione mostra il
-              // giorno di registrazione, non quello della visita: senza la
+              // Con l'ordinamento per ultima scrittura l'intestazione mostra il
+              // giorno dell'ultimo timestamp, non quello della visita: senza la
               // data accanto all'ora, la data dell'appuntamento sparirebbe.
-              mostraData: _ordinamento == OrdinamentoStorico.inserimento,
+              mostraData: _ordinamento == OrdinamentoStorico.ultimaModifica,
               onTap: () => _apriDettaglio(
                 app,
                 medicoMap[app.medicoId],
@@ -299,6 +312,8 @@ class _StoricoFullScreenState extends ConsumerState<StoricoFullScreen> {
     List<CalendarioAppuntamento> tutti, {
     required Map<String, Medico> medicoMap,
     required Map<String, FasciaOraria> fasciaById,
+    required Map<int, Distretto> distrettoByCodice,
+    required Set<int> aslSelezionate,
     required Set<int> distrettiSelezionati,
     required Set<String> zoneSelezionate,
     required Set<StatoCalendario> statiSelezionati,
@@ -320,8 +335,18 @@ class _StoricoFullScreenState extends ConsumerState<StoricoFullScreen> {
           ? fasciaById[a.fasciaOrariaId]
           : null;
 
-      // Distretto e Zona della fascia dell'appuntamento (non della principale
-      // del medico): è il luogo in cui la visita è avvenuta davvero.
+      // ASL, Distretto e Zona della fascia dell'appuntamento (non della
+      // principale del medico): è il luogo in cui la visita è avvenuta
+      // davvero. La ASL si risolve dal distretto.
+      if (aslSelezionate.isNotEmpty) {
+        final distretto = fascia != null
+            ? distrettoByCodice[fascia.distrettoId]
+            : null;
+        if (distretto == null ||
+            !aslSelezionate.contains(distretto.codiceAsl)) {
+          return false;
+        }
+      }
       if (distrettiSelezionati.isNotEmpty) {
         if (fascia == null ||
             !distrettiSelezionati.contains(fascia.distrettoId)) {
@@ -377,10 +402,12 @@ class _StoricoFullScreenState extends ConsumerState<StoricoFullScreen> {
   /// tutto lo storico: il numero deve corrispondere alle righe sopra.
   Widget _buildTotale() {
     final statiSelezionati = ref.watch(statiStoricoProvider);
+    final aslSelezionate = ref.watch(aslStoricoProvider);
     final distrettiSelezionati = ref.watch(distrettiStoricoProvider);
     final zoneSelezionate = ref.watch(zoneStoricoProvider);
     final medicoMap = ref.watch(medicoByIdProvider);
     final fasciaById = ref.watch(fasciaByIdProvider);
+    final distrettoByCodice = ref.watch(distrettoByCodiceProvider);
     final calendarioAsync = ref.watch(calendarioProvider);
 
     var effettuati = 0;
@@ -392,6 +419,8 @@ class _StoricoFullScreenState extends ConsumerState<StoricoFullScreen> {
         lista,
         medicoMap: medicoMap,
         fasciaById: fasciaById,
+        distrettoByCodice: distrettoByCodice,
+        aslSelezionate: aslSelezionate,
         distrettiSelezionati: distrettiSelezionati,
         zoneSelezionate: zoneSelezionate,
         statiSelezionati: statiSelezionati,
@@ -475,23 +504,25 @@ class _StoricoFullScreenState extends ConsumerState<StoricoFullScreen> {
 class _IntestazioneGiorno extends StatelessWidget {
   const _IntestazioneGiorno({
     required this.data,
-    this.inserimento = false,
+    this.ultimaModifica = false,
   });
 
   final DateTime data;
 
-  /// true quando si ordina per data di inserimento: il giorno mostrato non è
-  /// quello della visita ma quello in cui le righe sono state registrate, e
-  /// l'etichetta lo dice ("Inseriti il …") per non confondere le due date.
-  final bool inserimento;
+  /// true quando si ordina per ultima scrittura: il giorno mostrato non è
+  /// quello della visita ma quello dell'ultimo timestamp della riga, e
+  /// l'etichetta lo dice ("Aggiornati il …") per non confondere le due date.
+  /// "Aggiornati" e non "Inseriti": `updatedAt` cambia anche quando la riga
+  /// viene solo ritoccata (es. segnata come effettuata).
+  final bool ultimaModifica;
 
   String get _label {
     final oggi = DateTime.now().dateOnly;
     final ieri = oggi.subtract(const Duration(days: 1));
-    if (inserimento) {
-      if (data.isSameDay(oggi)) return 'Inseriti oggi';
-      if (data.isSameDay(ieri)) return 'Inseriti ieri';
-      return 'Inseriti il ${data.formatItalia()}';
+    if (ultimaModifica) {
+      if (data.isSameDay(oggi)) return 'Aggiornati oggi';
+      if (data.isSameDay(ieri)) return 'Aggiornati ieri';
+      return 'Aggiornati il ${data.formatItalia()}';
     }
     if (data.isSameDay(oggi)) return 'Oggi';
     if (data.isSameDay(ieri)) return 'Ieri';
@@ -545,7 +576,7 @@ class _RigaStorico extends StatelessWidget {
   final Zona? zona;
   final VoidCallback onTap;
 
-  /// true con l'ordinamento per data di inserimento: la colonna dell'ora
+  /// true con l'ordinamento per ultima scrittura: la colonna dell'ora
   /// mostra sotto, in piccolo, anche la data dell'appuntamento (gg/mm).
   final bool mostraData;
 

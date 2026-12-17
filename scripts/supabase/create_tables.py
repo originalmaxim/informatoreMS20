@@ -31,8 +31,9 @@ from config import SUPABASE_DB_URL, describe_db_url, get_connection
 # `DEFAULT` si valuta solo sull'INSERT, quindi su UPDATE il valore lo deve
 # mettere un trigger (vedi `updated_at_statements()`).
 #
-# È un metadato: l'app non la legge (i `fromJson` ignorano le chiavi che non
-# conoscono) e non la scrive (`toJson` non la include).
+# È un metadato: l'app non la scrive (`toJson` non la include) ma la legge,
+# perché `CalendarioAppuntamento` la espone come `ultimaScrittura` e lo
+# Storico la usa per l'ordinamento "Data inserimento".
 UPDATED_AT_COLUMN = "updatedAt"
 
 # Definizione della colonna. La usano sia le CREATE TABLE qui sotto sia

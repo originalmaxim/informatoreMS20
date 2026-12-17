@@ -22,10 +22,11 @@ class ProdottiScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    // Il controllo viene PRIMA di ogni provider del catalogo: per gli altri
-    // utenti non si legge nessuna tabella (né si scaricano foto). Non è una
-    // protezione dei dati (le policy RLS restano quelle di sempre), è la
-    // regola di scheda chiesta per l'interfaccia.
+    // Il controllo viene PRIMA di ogni provider del catalogo: quando il filtro
+    // per utente è acceso (`_prodottiSoloPerMaxim`), gli altri non leggono
+    // nessuna tabella (né scaricano foto). Non è una protezione dei dati (le
+    // policy RLS restano quelle di sempre), è la regola di scheda chiesta per
+    // l'interfaccia. Per adesso il filtro è spento e la scheda è aperta a tutti.
     if (!ref.watch(prodottiAttiviProvider)) return _nonAttiva(context);
 
     final catalogoAsync = ref.watch(catalogoProvider);
@@ -59,8 +60,8 @@ class ProdottiScreen extends ConsumerWidget {
     );
   }
 
-  /// Schermata per gli utenti diversi da `maxim`: solo l'avviso, nessuna
-  /// lettura del catalogo e nessuna azione.
+  /// Schermata per gli utenti diversi da `maxim` quando il filtro per utente è
+  /// acceso: solo l'avviso, nessuna lettura del catalogo e nessuna azione.
   Widget _nonAttiva(BuildContext context) {
     return Scaffold(
       appBar: AppBar(

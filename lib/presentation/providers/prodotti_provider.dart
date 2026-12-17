@@ -7,17 +7,27 @@ import 'package:informatoreMS20/data/store/table_store.dart';
 import 'package:informatoreMS20/presentation/providers/sync_provider.dart';
 import 'package:informatoreMS20/presentation/providers/utente_provider.dart';
 
-/// Utente a cui è riservata la scheda Prodotti.
+/// Utente a cui era riservata la scheda Prodotti.
 const String utenteProdotti = 'maxim';
 
-/// true solo quando l'utente indicato al login è [utenteProdotti].
+/// true se la scheda Prodotti deve restare riservata a [utenteProdotti].
 ///
-/// È un filtro di **interfaccia**, non un'autenticazione: l'utente del login
-/// è un'etichetta libera (chiave delle preferenze), non un'identità Supabase.
-/// Per tutti gli altri la schermata mostra soltanto "Non attiva per questo
-/// utente" e non legge il catalogo. Confronto senza spazi ai bordi e
-/// indifferente a maiuscole/minuscole.
+/// **Temporaneamente false**: per adesso il catalogo è aperto a tutti gli
+/// utenti. Per riattivare il filtro basta riportare questa costante a `true`:
+/// [prodottiAttiviProvider] torna a confrontare l'utente del login, senza
+/// toccare schermate, test o altro codice.
+const bool _prodottiSoloPerMaxim = false;
+
+/// true quando la scheda Prodotti va mostrata.
+///
+/// È un filtro di **interfaccia**, non un'autenticazione: l'utente del login è
+/// un'etichetta libera (chiave delle preferenze), non un'identità Supabase.
+/// Con [_prodottiSoloPerMaxim] spento (com'è adesso) la scheda è attiva per
+/// chiunque; riacceso, vale solo per [utenteProdotti] e per tutti gli altri la
+/// schermata mostra soltanto "Non attiva per questo utente" e non legge il
+/// catalogo. Confronto senza spazi ai bordi e indifferente a maiuscole/minuscole.
 final prodottiAttiviProvider = Provider<bool>((ref) {
+  if (!_prodottiSoloPerMaxim) return true;
   final utente = ref.watch(utenteCorrenteProvider);
   return utente.trim().toLowerCase() == utenteProdotti;
 });

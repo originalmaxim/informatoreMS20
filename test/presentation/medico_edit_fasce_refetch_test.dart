@@ -62,10 +62,13 @@ void main() {
   );
 
   /// Indirizzi delle fasce mostrati a schermo (la card va espansa).
+  ///
+  /// Il riepilogo della card porta indirizzo e zona (senza etichette) su una
+  /// riga: qui interessa la riga dei dettagli espansi, che è il solo indirizzo.
   List<String> indirizzi(WidgetTester tester) => tester
       .widgetList<Text>(find.byType(Text))
       .map((t) => t.data)
-      .where((d) => d != null && d.startsWith('Indirizzo'))
+      .where((d) => d != null && d.startsWith('Indirizzo') && !d.contains('•'))
       .cast<String>()
       .toList();
 
@@ -177,12 +180,9 @@ void main() {
     await tester.pumpWidget(schermata(container));
     await tester.pumpAndSettle();
 
-    // L'utente modifica la fascia senza salvare.
+    // L'utente modifica la fascia senza salvare. La scheda della fascia si
+    // apre diretta: l'orario si cambia dentro, non con due orologi prima.
     await tester.tap(find.byIcon(Icons.edit).first);
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('OK')); // time picker inizio
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('OK')); // time picker fine
     await tester.pumpAndSettle();
     await tester.enterText(
       find.widgetWithText(TextFormField, 'Indirizzo'),

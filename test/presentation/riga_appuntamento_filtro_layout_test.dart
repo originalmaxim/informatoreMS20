@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:informatoreMS20/core/models/calendario_appuntamento.dart';
-import 'package:informatoreMS20/core/models/distretto.dart';
 import 'package:informatoreMS20/core/models/fascia_oraria.dart';
 import 'package:informatoreMS20/core/models/medico.dart';
 import 'package:informatoreMS20/core/models/specializzazione.dart';
@@ -50,12 +49,7 @@ void main() {
               zonaId: 'z1',
               indirizzo: 'Via Guglielmo Marconi 128',
             ),
-            distretto: const Distretto(
-              codice: 7,
-              nrDistretto: 7,
-              nome: 'Milano Centro Storico',
-              codiceAsl: 1,
-            ),
+            zona: 'Zona Nord',
             azioneFiltro: IconButton(
               icon: const Icon(Icons.filter_alt_outlined, size: 18),
               constraints: const BoxConstraints(),

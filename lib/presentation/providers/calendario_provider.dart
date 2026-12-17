@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:informatoreMS20/core/extensions/date_time_extension.dart';
 import 'package:informatoreMS20/core/models/calendario_appuntamento.dart';
+import 'package:informatoreMS20/core/models/distretto.dart';
 import 'package:informatoreMS20/core/models/fascia_oraria.dart';
 import 'package:informatoreMS20/core/models/medico.dart';
 import 'package:informatoreMS20/data/remote/data_errors.dart';
@@ -13,6 +14,8 @@ import 'package:informatoreMS20/presentation/providers/sync_provider.dart';
 import 'package:informatoreMS20/presentation/providers/periodi_non_lavorativi_provider.dart'
     show periodiNonLavorativiProvider, calcolaGiorniNonLavorativi;
 import 'package:informatoreMS20/presentation/providers/filtri_pianifica_provider.dart';
+import 'package:informatoreMS20/presentation/providers/distretto_provider.dart'
+    show distrettoProvider;
 
 // Import del provider medici
 import 'package:informatoreMS20/presentation/providers/medici_provider.dart'
@@ -83,6 +86,16 @@ final calendarioProvider = FutureProvider<List<CalendarioAppuntamento>>((ref) as
   // medici che passano. Gli appuntamenti già in tabella di medici esclusi
   // restano comunque nella lista: sono righe, non proposte.
   final filtri = ref.watch(statoFiltriPianificaProvider);
+  // La ASL non sta sulla fascia: si risolve dal distretto della fascia. I
+  // distretti si attendono (non `valueOrNull`): una mappa vuota perché la
+  // lettura è ancora in corso escluderebbe tutti i medici, e la proposta non
+  // nascerebbe affatto. Si legge solo quando c'è un filtro ASL attivo.
+  final distrettoByCodice = filtri.asl.isEmpty
+      ? const <int, Distretto>{}
+      : {
+          for (final d in await ref.watch(distrettoProvider.future))
+            d.codice: d,
+        };
   final range = ref.watch(calendarioRangeProvider);
   final calendarioRepo = ref.watch(calendarioRepositoryProvider);
 
@@ -108,7 +121,12 @@ final calendarioProvider = FutureProvider<List<CalendarioAppuntamento>>((ref) as
   // Filtra i medici che passano i filtri di Pianifica prima dello scheduler.
   // Con le selezioni vuote non si esclude nessuno.
   final mediciFiltrati = medici
-      .where((m) => passaFiltriMedico(m, filtri, fasciaPrincipalePerMedico))
+      .where((m) => passaFiltriMedico(
+            m,
+            filtri,
+            fasciaPrincipalePerMedico,
+            distrettoByCodice: distrettoByCodice,
+          ))
       .toList();
 
   // Nessun medico da pianificare: il calendario resta comunque una lista
@@ -139,7 +157,11 @@ final calendarioProvider = FutureProvider<List<CalendarioAppuntamento>>((ref) as
     // (e la finestra di dettaglio quella fascia) pur avendo filtrato il 12.
     fasciaAmmessa: filtri.vuoto
         ? null
-        : (fascia) => fasciaPassaFiltri(fascia, filtri),
+        : (fascia) => fasciaPassaFiltri(
+              fascia,
+              filtri,
+              distrettoByCodice: distrettoByCodice,
+            ),
   );
 
   // Merge: righe di tabella e proposte dello scheduler.
