@@ -217,6 +217,40 @@ void main() {
     expect(c.read(zonePianificaProvider), {'z1'});
   });
 
+  testWidgets('il pulsante storico dentro la finestra filtri apre le visite '
+      'del medico e il popup resta sotto', (tester) async {
+    tester.view.physicalSize = const Size(1200, 1600);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    final c = container();
+    addTearDown(c.dispose);
+
+    await tester.pumpWidget(UncontrolledProviderScope(
+      container: c,
+      child: const MaterialApp(home: ProssimiAppuntamentiScreen()),
+    ));
+    await tester.pumpAndSettle();
+
+    // Il pulsante storico non è più sulla riga: sta nella finestra "Filtra
+    // solo quelli :".
+    expect(find.byIcon(Icons.history_rounded), findsNothing);
+    await tester.tap(find.byIcon(Icons.filter_alt_outlined));
+    await tester.pumpAndSettle();
+
+    // Accanto a "Spunta tutto", con la sua etichetta.
+    expect(find.text('Storico'), findsOneWidget);
+    await tester.tap(find.byIcon(Icons.history_rounded));
+    await tester.pumpAndSettle();
+
+    expect(find.text('AQUAVIS - Storico visite'), findsOneWidget);
+
+    // Tornando indietro il popup dei filtri è ancora aperto.
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(find.text('Filtra solo quelli :'), findsOneWidget);
+  });
+
   testWidgets('"Togli filtri" svuota i tre filtri e torna alla lista completa',
       (tester) async {
     tester.view.physicalSize = const Size(1200, 1600);

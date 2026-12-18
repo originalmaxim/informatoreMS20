@@ -11,6 +11,7 @@ import 'package:informatoreMS20/presentation/providers/specializzazione_provider
 import 'package:informatoreMS20/presentation/providers/distretto_provider.dart';
 import 'package:informatoreMS20/presentation/providers/area_provider.dart';
 import 'package:informatoreMS20/presentation/screens/specializzazioni_screen.dart';
+import 'package:informatoreMS20/presentation/screens/storico_medico_screen.dart';
 import 'package:uuid/uuid.dart';
 
 class MedicoEditScreen extends ConsumerStatefulWidget {
@@ -207,13 +208,28 @@ class _MedicoEditScreenState extends ConsumerState<MedicoEditScreen> {
           title: Text(widget.medico == null ? 'Nuovo Medico' : 'Modifica Medico'),
           centerTitle: true,
           actions: [
-            if (widget.medico != null)
+            if (widget.medico != null) ...[
+              // Stessa schermata di Pianifica: storico di tutte le visite
+              // salvate, con intestazione anagrafica e popup delle fasce.
+              // Non è un salvataggio né una modifica: le modifiche locali
+              // restano nella scheda e si ritrovano tornando indietro.
+              IconButton(
+                icon: const Icon(Icons.history_rounded),
+                tooltip: 'Storico visite',
+                onPressed: () => Navigator.of(context).push(
+                  MaterialPageRoute(
+                    builder: (_) =>
+                        StoricoMedicoScreen(medicoId: widget.medico!.id),
+                  ),
+                ),
+              ),
               IconButton(
                 icon: const Icon(Icons.delete_outline),
                 color: Colors.red,
                 tooltip: 'Elimina medico',
                 onPressed: _elimina,
               ),
+            ],
           ],
         ),
         body: Form(

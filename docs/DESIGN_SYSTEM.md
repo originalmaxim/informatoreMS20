@@ -105,7 +105,9 @@ lo stesso colore compaiono nella voce di totale, che fa da legenda.
 Dialoghi: ogni eliminazione chiede conferma; i dettagli degli appuntamenti `fatto` si aprono in
 sola lettura ("Indietro" e basta). I dialoghi dei filtri leggono le anagrafiche con `watch`
 mentre sono aperti: al tocco possono essere ancora in caricamento, e un nome risolto una volta
-resterebbe "Non disponibile".
+resterebbe "Non disponibile". Il popup "Filtra solo quelli :" porta il pulsante **Storico**
+(icona `history`) accanto a "Spunta tutto"; la riga di Pianifica resta con la sola icona del
+filtro, senza azioni aggiunte.
 
 ## Web e PWA
 

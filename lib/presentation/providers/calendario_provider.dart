@@ -260,15 +260,25 @@ final medicoByIdProvider = Provider<Map<String, Medico>>((ref) {
   };
 });
 
-/// Provider family: appuntamenti calendario per un medico specifico.
+/// Provider family: storico degli appuntamenti di un medico specifico.
+///
+/// Comprende **tutte** le righe salvate del medico, da sempre a sempre e
+/// anche con data futura, dal più recente al più vecchio (lo stesso verso
+/// dello Storico). I proposti restano fuori: sono generati in memoria dallo
+/// scheduler e non esistono in tabella, quindi non fanno parte del
+/// calendario salvato.
 final appuntamentiPerMedicoProvider = Provider.autoDispose
     .family<List<CalendarioAppuntamento>, String>((ref, medicoId) {
   final calendarioAsync = ref.watch(calendarioProvider);
   return calendarioAsync.when(
     data: (lista) => lista
-        .where((a) => a.medicoId == medicoId)
+        .where(
+          (a) =>
+              a.medicoId == medicoId &&
+              a.stato != StatoCalendario.proposto,
+        )
         .toList()
-      ..sort((a, b) => a.data.compareTo(b.data)),
+      ..sort((a, b) => b.data.compareTo(a.data)),
     loading: () => <CalendarioAppuntamento>[],
     error: (_, __) => <CalendarioAppuntamento>[],
   );

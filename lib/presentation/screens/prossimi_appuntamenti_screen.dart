@@ -18,6 +18,7 @@ import 'package:informatoreMS20/presentation/widgets/triple_filter_row.dart';
 import 'package:informatoreMS20/domain/usecases/esporta_appuntamenti_usecase.dart';
 import 'package:file_saver/file_saver.dart';
 import 'package:informatoreMS20/presentation/widgets/app_bar_titolo.dart';
+import 'package:informatoreMS20/presentation/screens/storico_medico_screen.dart';
 
 /// true mentre un'esportazione Excel è in corso.
 ///
@@ -359,8 +360,11 @@ class ProssimiAppuntamentiScreen extends ConsumerWidget {
       // possono essere ancora in caricamento quando si tocca il pulsante
       // (l'elenco arriva dal calendario, non da quei provider). Risolvendo i
       // nomi già qui resterebbero "Non disponibile" per sempre.
-      builder: (ctx) =>
-          _FiltroDaMedicoDialog(fascia: fascia, idArea: fascia.idArea),
+      builder: (ctx) => _FiltroDaMedicoDialog(
+        fascia: fascia,
+        idArea: fascia.idArea,
+        medicoId: app.medicoId,
+      ),
     );
     if (scelta == null) return; // Annullato: i filtri restano com'erano.
 
@@ -635,10 +639,17 @@ class ProssimiAppuntamentiScreen extends ConsumerWidget {
 /// momento del tocco distretto/zona/area possono essere ancora in caricamento,
 /// e i nomi già risolti resterebbero "Non disponibile" per sempre.
 class _FiltroDaMedicoDialog extends ConsumerStatefulWidget {
-  const _FiltroDaMedicoDialog({required this.fascia, required this.idArea});
+  const _FiltroDaMedicoDialog({
+    required this.fascia,
+    required this.idArea,
+    required this.medicoId,
+  });
 
   final FasciaOraria fascia;
   final String? idArea;
+
+  /// Medico della riga: serve al pulsante storico nella finestra.
+  final String medicoId;
 
   @override
   ConsumerState<_FiltroDaMedicoDialog> createState() =>
@@ -663,6 +674,16 @@ class _FiltroDaMedicoDialogState
     _distretto = ref.read(distrettiPianificaProvider).isNotEmpty;
     _zona = ref.read(zonePianificaProvider).isNotEmpty;
     _area = ref.read(areePianificaProvider).isNotEmpty;
+  }
+
+  /// Apre lo storico di **tutte** le visite del medico, sopra il popup dei
+  /// filtri: lo stesso modulo usato da Pianifica e dalla scheda del medico.
+  void _apriStorico() {
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => StoricoMedicoScreen(medicoId: widget.medicoId),
+      ),
+    );
   }
 
   @override
@@ -741,15 +762,31 @@ class _FiltroDaMedicoDialogState
               onChanged: (v) => setState(() => _zona = v),
             ),
             const SizedBox(height: 8),
-            // Scorciatoia per chi vuole filtrare su tutti e tre in un tocco.
-            TextButton.icon(
-              onPressed: () => setState(() {
-                _distretto = distrettoDisponibile;
-                _area = areaDisponibile;
-                _zona = zonaDisponibile;
-              }),
-              icon: const Icon(Icons.done_all_rounded, size: 18),
-              label: const Text('Spunta tutto'),
+            // Due scorciatoie affiancate: spuntare i tre criteri in un tocco
+            // e aprire lo storico del medico. `Wrap` invece di `Row`: a 360 px
+            // le due voci possono andare a capo senza traboccare.
+            Wrap(
+              alignment: WrapAlignment.center,
+              spacing: 4,
+              children: [
+                TextButton.icon(
+                  onPressed: () => setState(() {
+                    _distretto = distrettoDisponibile;
+                    _area = areaDisponibile;
+                    _zona = zonaDisponibile;
+                  }),
+                  icon: const Icon(Icons.done_all_rounded, size: 18),
+                  label: const Text('Spunta tutto'),
+                ),
+                // Stessa schermata di Pianifica e della scheda medico. Il
+                // popup resta aperto sotto, così tornando indietro le spunte
+                // sono ancora lì.
+                TextButton.icon(
+                  onPressed: _apriStorico,
+                  icon: const Icon(Icons.history_rounded, size: 18),
+                  label: const Text('Storico'),
+                ),
+              ],
             ),
           ],
         ),

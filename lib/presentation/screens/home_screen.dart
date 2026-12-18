@@ -50,7 +50,7 @@ class HomeScreen extends ConsumerWidget {
 /// [versioneApp] con mese, giorno, ora e minuti del momento. Il valore non si
 /// calcola a runtime: è scritto qui, così resta la data della build in cui la
 /// modifica è entrata.
-const String versioneApp = '2.0.12172145';
+const String versioneApp = '2.0.12181210';
 
 /// Marchio AQUAVIS completo (riga "AQUAVIS" + sottotitolo), con le
 /// proporzioni del file: si adatta alla larghezza disponibile.

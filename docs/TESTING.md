@@ -43,7 +43,7 @@ flutter test integration_test/app_smoke_test.dart -d windows --dart-define-from-
 | `test/presentation/appuntamenti_concordati_filtri_test.dart` | Gestisci usa i provider condivisi e applica ASL/Distretto/Zone/Aree/Stato |
 | `test/presentation/appuntamenti_concordati_card_test.dart` | la card di Gestisci resta compatta e senza overflow; riga `indirizzo - zona` |
 | `test/presentation/triple_filter_row_test.dart` | il dialog dei filtri non resta in caricamento se i dati arrivano dopo il tap |
-| `test/presentation/pianifica_filtro_da_medico_test.dart` | il filtro da una riga: spunte iniziali, "Filtra", "Spunta tutto", "Togli filtri", "Indietro" |
+| `test/presentation/pianifica_filtro_da_medico_test.dart` | il filtro da una riga: spunte iniziali, "Filtra", "Spunta tutto", "Togli filtri", "Indietro"; il pulsante Storico accanto a "Spunta tutto" apre lo storico e il popup resta sotto |
 | `test/presentation/esporta_pianifica_guard_test.dart` | un secondo tocco non fa partire una seconda esportazione; a fine esportazione il pulsante torna attivo |
 | `test/presentation/riga_appuntamento_filtro_layout_test.dart` | la card resta sotto 96 px anche col pulsante filtro, a 360 px |
 | `test/presentation/fascia_dropdown_layout_test.dart` | il menu della fascia a due righe non trabocca |
@@ -60,12 +60,13 @@ flutter test integration_test/app_smoke_test.dart -d windows --dart-define-from-
 | `test/presentation/appuntamento_dettaglio_test.dart` | dettaglio completo; archivia/sposta; prefissare; il vecchio cambia stato solo dopo conferma; `fatto` in sola lettura; annotazioni distinte dal medico |
 | `test/presentation/appuntamento_riga_dismiss_test.dart` | lo swipe anima via la card solo se la conferma è positiva |
 | `test/presentation/storico_full_screen_test.dart` | solo conclusi nel range di default 30 giorni; una riga per appuntamento; totali coerenti; concordati/confermati spenti di default; ricerca; dettaglio in sola lettura |
+| `test/presentation/storico_medico_screen_test.dart` | storico del medico: intestazione con telefono/email/prodotti/annotazioni; tutte le righe salvate (future comprese, nessun proposto) dal più recente; data/ora/indirizzo/zona/annotazioni; popup con tutte le fasce |
 | `test/presentation/report_screen_test.dart` | solo visite `fatto` negli ultimi 12 mesi; riepilogo compatto con totale e medie mensile/settimanale che escludono agosto e i periodi di stop; 12 colonne; torta con quote e legenda dal più visitato; top 10 con percentuale; 4 anni anche a zero; nessun overflow a 360 px |
 | `test/presentation/ordinamento_alfabetico_test.dart` | distretti, zone e aree in ordine alfabetico; prossimo codice area = massimo numerico |
 | `test/presentation/medici_list_riga_test.dart` | riga `Distr./Zona` senza specializzazione in chiaro; date fisse `Ultima Visita : … Prossima : …`; prossima solo concordati/confermati futuri; ultima = ultimo `fatto` non futuro |
 | `test/presentation/medici_filtro_asl_test.dart` | l'elenco Medici mostra il filtro ASL e filtra sulla fascia principale (ASL del distretto) |
 | `test/presentation/medico_edit_fasce_refetch_test.dart` | la scheda segue il refetch delle fasce; una modifica salvata si vede subito; una non salvata non viene sovrascritta |
-| `test/presentation/medico_edit_elimina_e_uscita_test.dart` | cestino in AppBar con conferma; uscita con modifiche chiede conferma, senza modifiche no |
+| `test/presentation/medico_edit_elimina_e_uscita_test.dart` | cestino in AppBar con conferma; icona storico in AppBar che apre la stessa schermata di Pianifica; uscita con modifiche chiede conferma, senza modifiche no |
 | `test/presentation/medico_fascia_modifica_test.dart` | riepilogo delle fasce con orario e giorni sulla stessa riga e `indirizzo • zona` senza etichette su una riga sola, distretto assente; la scheda "Fascia" si apre diretta, con lo switch "Disattivata" accanto al titolo, area e durata sulla stessa riga e l'intervallo dentro (Inizio/Fine); cambiare l'orario nella scheda aggiorna il riepilogo |
 | `test/presentation/medico_disattivato_test.dart` | un medico disattivato non è proposto né selezionabile per nuovi appuntamenti, ma i suoi appuntamenti restano; un medico con sole fasce disattive non è proposto ma resta selezionabile |
 | `test/presentation/medico_email_test.dart` | `email` compare solo nella scheda del medico, parte dal valore salvato, viene scritta dal "Salva" e `copyWith(email: null)` la svuota |

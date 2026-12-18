@@ -86,6 +86,11 @@ marchio sta solo nell'intestazione della dashboard.
   **della fascia dell'appuntamento toccato** (non della principale del medico), spunte
   inizializzate sui filtri già attivi, "Spunta tutto", "Filtra" (scrive gli stessi provider dei
   combo in alto, quindi rigenera), "Togli filtri", "Indietro" (non tocca nulla).
+- Dentro la finestra "Filtra solo quelli :", **accanto a "Spunta tutto"**, c'è il pulsante
+  **Storico** (icona `history`), che apre lo storico di tutte le visite di quel medico (vedi
+  sotto); il popup resta aperto sotto, così tornando indietro le spunte sono ancora lì. La
+  riga di Pianifica resta con la sola icona del filtro (nessuna azione in più, altezza
+  invariata).
 - Esportazione dei prossimi appuntamenti in Excel dall'icona `file_download`
   (`EsportaAppuntamentiUseCase`), protetta da `esportazioneInCorsoProvider`: senza, due tocchi
   ravvicinati producevano due download identici.
@@ -134,6 +139,23 @@ Tabella compatta degli appuntamenti **conclusi** (`fatto`, `annullato`) più, se
 - Toccando una riga si apre il dettaglio di Gestisci in **sola lettura** (`statico: true`).
 - I filtri sono **propri dello Storico**, non quelli di Pianifica o Gestisci. Il filtro Area
   non è mostrato.
+
+### Storico del medico
+
+Aperto dall'icona `history` dentro la finestra "Filtra solo quelli :" di Pianifica e
+dall'icona omonima in AppBar nella scheda del medico. Non ha filtri: è la stessa schermata nei
+due punti.
+
+- Intestazione con il nome del medico e, sempre presenti, telefono, email, prodotti e
+  annotazioni (campo vuoto = `—`). Il pulsante **Fasce orarie (N)** apre un popup con tutte le
+  sue fasce: orario, giorni, indirizzo, zona, distretto, area, struttura, durata e "Disattivata"
+  per le fasce `isFittizia`.
+- Sotto, **tutte** le righe salvate di quel medico: da sempre a sempre, comprese le date
+  future, dal più recente al più vecchio. I **proposti** non compaiono: sono generati in
+  memoria dallo scheduler, non esistono in tabella.
+- Ogni riga porta data (`gg/mm/aaaa`), orario, stato, `indirizzo - zona` della fascia
+  dell'appuntamento (ripiego su `fasciaNumero`, poi sulla principale del medico) e le
+  **annotazioni dell'appuntamento** (distinte da quelle del medico).
 
 ### Report
 
@@ -188,9 +210,12 @@ delle medie) e non ha filtri propri.
   - **Il "Salva" è l'unico punto che scrive**: anche la cancellazione di una fascia chiesta
     durante la sessione (`_fasceDaEliminare`) parte da lì. Uscire senza salvare non cambia
     nulla; il `PopScope` avvisa ("Modifiche non salvate") se ci sono modifiche pendenti.
-  - Il **cestino** sta in AppBar (in alto a destra) e chiede sempre conferma.
-  - L'**email** del medico è facoltativa e compare **solo qui**: non è nelle liste né nel
-    dettaglio appuntamento. Cancellarla e salvare svuota il campo.
+  - Il **cestino** sta in AppBar (in alto a destra) e chiede sempre conferma. Accanto c'è
+    l'icona **history**, che apre lo stesso *Storico del medico* di Pianifica; le modifiche
+    locali non ancora salvate restano nella scheda e si ritrovano tornando indietro.
+  - L'**email** del medico è facoltativa e compare nella scheda e nell'intestazione dello
+    **storico del medico**: non è nelle liste né nel dettaglio appuntamento. Cancellarla e
+    salvare svuota il campo.
   - Disattivare una fascia (`isFittizia`) **non** è cancellarla: la fascia resta, esce dallo
     scheduler e gli appuntamenti storici continuano a risolvere struttura e indirizzo.
 

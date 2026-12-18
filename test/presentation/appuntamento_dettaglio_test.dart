@@ -244,7 +244,11 @@ void main() {
 
   testWidgets('confermata la scheda nuova, il vecchio diventa fatto e il '
       'nuovo è concordato', (tester) async {
-    final domani = DateTime.now().dateOnly.add(const Duration(days: 20));
+    final oggi = DateTime.now().dateOnly;
+    // Una data diversa da quella dell'appuntamento (domani), scelta col tap
+    // sul calendario. +20 giorni può cadere nel mese successivo: in quel caso
+    // il picker si sposta avanti una volta prima di toccare il giorno.
+    final dataScelta = oggi.add(const Duration(days: 20));
     final salvati = await apriDialog(tester, StatoCalendario.concordato);
 
     await tester.tap(find.text('Effettuato'));
@@ -253,11 +257,14 @@ void main() {
     await tester.pumpAndSettle();
 
     // La data va scelta con il tap sul giorno del calendario: il campo di
-    // testo del picker non è digitabile nella build di test. Il giorno 26
-    // dista 20 da oggi (6/12/2026) e sta nella stessa griglia mensile.
+    // testo del picker non è digitabile nella build di test.
     await tester.tap(find.text('Seleziona data'));
     await tester.pumpAndSettle();
-    final giornoScelto = domani.day.toString();
+    if (dataScelta.month != oggi.month || dataScelta.year != oggi.year) {
+      await tester.tap(find.byIcon(Icons.chevron_right));
+      await tester.pumpAndSettle();
+    }
+    final giornoScelto = dataScelta.day.toString();
     await tester.tap(find.text(giornoScelto).last);
     await tester.pumpAndSettle();
     await tester.tap(find.text('OK'));
@@ -273,7 +280,7 @@ void main() {
     expect(nuovo.stato, StatoCalendario.concordato);
     expect(nuovo.medicoId, 'm1');
     expect(nuovo.fasciaOrariaId, 'f1');
-    expect(nuovo.soloData, domani);
+    expect(nuovo.soloData, dataScelta);
     // Il vecchio cambia stato SOLO alla fine: era ancora concordato fino a
     // qui.
     expect(vecchio.stato, StatoCalendario.fatto);

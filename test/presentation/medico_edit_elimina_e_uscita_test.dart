@@ -5,8 +5,12 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:informatoreMS20/core/models/fascia_oraria.dart';
 import 'package:informatoreMS20/core/models/medico.dart';
 import 'package:informatoreMS20/core/models/specializzazione.dart';
+import 'package:informatoreMS20/presentation/providers/area_provider.dart';
+import 'package:informatoreMS20/presentation/providers/calendario_provider.dart';
+import 'package:informatoreMS20/presentation/providers/distretto_provider.dart';
 import 'package:informatoreMS20/presentation/providers/medici_provider.dart';
 import 'package:informatoreMS20/presentation/providers/specializzazione_provider.dart';
+import 'package:informatoreMS20/presentation/providers/zone_provider.dart';
 import 'package:informatoreMS20/presentation/screens/medico_edit_screen.dart';
 
 /// Regressione:
@@ -66,6 +70,13 @@ void main() {
           Specializzazione(id: 's1', nome: 'Cardio', icona: Icons.abc),
         ],
       ),
+      // Servono alla schermata dello storico aperta dal pulsante in AppBar.
+      calendarioProvider.overrideWith((ref) async => const []),
+      mediciProvider.overrideWith((ref) async => [medico]),
+      fasceOrarieProvider.overrideWith((ref) async => const [fascia]),
+      zoneProvider.overrideWith((ref) async => const []),
+      distrettoProvider.overrideWith((ref) async => const []),
+      areaProvider.overrideWith((ref) async => const []),
     ]);
   }
 
@@ -103,6 +114,29 @@ void main() {
 
     expect(find.byType(MedicoEditScreen), findsOneWidget,
         reason: 'annullando la conferma la scheda resta aperta');
+  });
+
+  testWidgets('il pulsante storico in AppBar apre la stessa schermata di '
+      'Pianifica', (tester) async {
+    schermoLargo(tester);
+    final c = container();
+    addTearDown(c.dispose);
+
+    await tester.pumpWidget(schermata(c));
+    await tester.pumpAndSettle();
+
+    final storico = find.descendant(
+      of: find.byType(AppBar),
+      matching: find.byIcon(Icons.history_rounded),
+    );
+    expect(storico, findsOneWidget);
+
+    await tester.tap(storico);
+    await tester.pumpAndSettle();
+
+    expect(find.text('AQUAVIS - Storico visite'), findsOneWidget);
+    // L'intestazione riusa i dati del medico della scheda.
+    expect(find.text('Rossi'), findsOneWidget);
   });
 
   testWidgets('uscire senza modifiche non chiede conferma', (tester) async {

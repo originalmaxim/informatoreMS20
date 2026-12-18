@@ -6,7 +6,7 @@ sezione è la più importante: evita che una sessione futura riproponga scelte g
 Aggiornare questo file **nello stesso commit** della modifica: una funzionalità finita passa da
 "In corso/Da fare" a "Fatto"; una scelta scartata va in "Deciso di NON fare" con il motivo.
 
-Stato al **2026-12-17**.
+Stato al **2026-12-18**.
 
 ## Fatto
 
@@ -40,6 +40,9 @@ Stato al **2026-12-17**.
 - **Medici**: disattivazione del medico e della singola fascia, email, cestino in AppBar,
   conferma all'uscita con modifiche non salvate, "Salva" come unico punto di scrittura.
 - **Prossima e ultima visita** nella lista medici.
+- **Storico del medico**: dal pulsante **Storico** nella finestra dei filtri di Pianifica e
+  dalla scheda del medico, tutte le visite salvate (anche future, senza proposti) con
+  intestazione anagrafica e popup delle fasce.
 - **Stamp di versione** `2.0.mmgghhmm` nella Home.
 
 ## In corso / da chiudere
