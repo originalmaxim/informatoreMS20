@@ -65,7 +65,9 @@ proposto → confermato → concordato → fatto
 
 Dashboard con il marchio, le card di riepilogo, il drawer di navigazione e lo **stamp di
 versione** `2.0.mmgghhmm` in basso (regola in `CLAUDE.md`). La AppBar non ha titolo: il
-marchio sta solo nell'intestazione della dashboard.
+marchio sta solo nell'intestazione della dashboard. Nel **periodo natalizio** (dal 21 dicembre
+al 6 gennaio, estremi inclusi) al centro della AppBar compaiono due palline di Natale con le
+foglie d'agrifoglio; fuori dal periodo l'addobbo non compare e non occupa spazio.
 
 ### Pianifica — prossimi appuntamenti
 
@@ -86,11 +88,12 @@ marchio sta solo nell'intestazione della dashboard.
   **della fascia dell'appuntamento toccato** (non della principale del medico), spunte
   inizializzate sui filtri già attivi, "Spunta tutto", "Filtra" (scrive gli stessi provider dei
   combo in alto, quindi rigenera), "Togli filtri", "Indietro" (non tocca nulla).
-- Dentro la finestra "Filtra solo quelli :", **accanto a "Spunta tutto"**, c'è il pulsante
-  **Storico** (icona `history`), che apre lo storico di tutte le visite di quel medico (vedi
-  sotto); il popup resta aperto sotto, così tornando indietro le spunte sono ancora lì. La
-  riga di Pianifica resta con la sola icona del filtro (nessuna azione in più, altezza
-  invariata).
+- Dentro la finestra "Filtra solo quelli :", **in cima sopra i tre criteri e affiancati**, ci sono
+  "Spunta tutto" e il pulsante **Storico** (icona `history`): due pulsanti tonali, perché in
+  fondo come testo semplice passavano inosservati. "Storico" apre lo storico di tutte le visite
+  di quel medico (vedi sotto); il popup resta aperto sotto, così tornando indietro le spunte
+  sono ancora lì. La riga di Pianifica resta con la sola icona del filtro (nessuna azione in
+  più, altezza invariata).
 - Esportazione dei prossimi appuntamenti in Excel dall'icona `file_download`
   (`EsportaAppuntamentiUseCase`), protetta da `esportazioneInCorsoProvider`: senza, due tocchi
   ravvicinati producevano due download identici.

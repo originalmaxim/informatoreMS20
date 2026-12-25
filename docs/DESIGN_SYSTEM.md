@@ -10,9 +10,15 @@ qui c'è ciò che riguarda l'aspetto e il comportamento visivo.
 - `assets/logo/aquavis.svg` — logo completo: riga "AQUAVIS", gocce e sottotitolo
   "DERMOIDRACEUTICA". È mostrato in Home e nella login tramite `MarchioCompleto`
   (`home_screen.dart`). La **AppBar della Home non ha titolo**: ripetere il marchio sarebbe
-  ridondante.
+  ridondante. Al suo centro, solo dal **21 dicembre al 6 gennaio**, compare l'addobbo
+  natalizio (vedi sotto).
 - `assets/logo/aquavis_titolo.svg` — solo la riga "AQUAVIS" (lettere + gocce), usata nel drawer.
 - `assets/logo/aquavis_gocce.svg` — solo le gocce, per il cerchio del drawer.
+- `assets/natale/palline_agrifoglio.svg` — addobbo natalizio: due palline (rossa e oro) con le
+  foglie d'agrifoglio e le bacche. Mostrato al centro della AppBar della Home da
+  `IconaNatalizia` (`widgets/icona_natale.dart`); fuori dal periodo il widget è vuoto. I colori
+  festivi sono fissi (`#C4453C` rosso, `#D9A23A` oro, `#2F7D52`/`#3A8E5F` verde) e non
+  derivano dal seme del tema: è una decorazione stagionale, non un colore di interfaccia.
 - I colori si applicano con `colorFilter` di `flutter_svg` (`BlendMode.srcIn`).
 
 ### Icona dell'app
@@ -94,6 +100,7 @@ lo stesso colore compaiono nella voce di totale, che fa da legenda.
 |---|---|---|
 | `TitoloPagina` | `widgets/app_bar_titolo.dart` | 17 px + `FittedBox`, come sopra |
 | `MarchioCompleto` | `screens/home_screen.dart` | marchio completo in Home/login |
+| `IconaNatalizia` | `widgets/icona_natale.dart` | palline e agrifoglio al centro della AppBar della Home, solo dal 21/12 al 6/01 (`inPeriodoNatalizio` in `core/date/periodo_natalizio.dart`); fuori periodo non occupa spazio |
 | `TripleFilterRow` | `widgets/triple_filter_row.dart` | ASL/Distretto/Zona/Area/Stato su una riga; `provider:` sceglie il gruppo di filtri, `mostraFiltroAsl` accende la ASL dove serve |
 | `CompactDateRangeField` | widget dei filtri | intervallo date compatto, `trailing` di `TripleFilterRow` |
 | `AppuntamentoRigaCompatta` | `widgets/...` | riga di Pianifica/Gestisci/Calendario; `onDismiss` è `Future<bool> Function()` e la card sparisce solo se il chiamante conferma; `azioneFiltro` dentro un `Align(heightFactor: 1)` |

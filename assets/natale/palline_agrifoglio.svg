@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 220 100">
+  <!-- Fili degli addobbi -->
+  <path d="M52 6 V30" stroke="#C9A227" stroke-width="2" stroke-linecap="round"/>
+  <path d="M168 6 V30" stroke="#C9A227" stroke-width="2" stroke-linecap="round"/>
+
+  <!-- Anelli e ganci -->
+  <circle cx="52" cy="29" r="3.4" fill="none" stroke="#C9A227" stroke-width="2.2"/>
+  <circle cx="168" cy="29" r="3.4" fill="none" stroke="#C9A227" stroke-width="2.2"/>
+  <rect x="45" y="32" width="14" height="9" rx="2" fill="#C9A227"/>
+  <rect x="161" y="32" width="14" height="9" rx="2" fill="#C9A227"/>
+
+  <!-- Palline di Natale: rossa a sinistra, oro a destra -->
+  <circle cx="52" cy="63" r="22" fill="#C4453C"/>
+  <circle cx="168" cy="63" r="22" fill="#D9A23A"/>
+  <ellipse cx="46" cy="55" rx="5" ry="7.5" fill="#FFFFFF" opacity="0.34"/>
+  <ellipse cx="162" cy="55" rx="5" ry="7.5" fill="#FFFFFF" opacity="0.30"/>
+
+  <!-- Foglie d'agrifoglio con le bacche -->
+  <path d="M110 74 C102 61 102 45 110 30 C118 45 118 61 110 74 Z"
+        fill="#3A8E5F" transform="rotate(-38 110 74)"/>
+  <path d="M110 74 C102 61 102 45 110 30 C118 45 118 61 110 74 Z"
+        fill="#3A8E5F" transform="rotate(38 110 74)"/>
+  <path d="M110 74 C102 61 102 45 110 30 C118 45 118 61 110 74 Z"
+        fill="#2F7D52"/>
+  <circle cx="97" cy="79" r="5.2" fill="#B93A32"/>
+  <circle cx="123" cy="79" r="5.2" fill="#B93A32"/>
+  <circle cx="110" cy="86" r="5.2" fill="#B93A32"/>
+</svg>

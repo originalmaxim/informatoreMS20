@@ -34,6 +34,7 @@ flutter test integration_test/app_smoke_test.dart -d windows --dart-define-from-
 | `test/data/mutation_sync_test.dart` | flush FIFO, anche rientrante |
 | `test/data/calendario_delete_test.dart` | cancellare un id non in tabella (un proposto) non accoda nulla |
 | `test/core/password_giornaliera_test.dart` | la password del giorno è `ven@dic@2026!` per il 4/12/2026 e i casi da respingere |
+| `test/core/periodo_natalizio_test.dart` | il periodo natalizio va dal 21/12 al 6/01, estremi inclusi, anche attraverso il cambio d'anno |
 | `test/core/medico_email_json_test.dart` | nel JSON del medico la chiave è `email` |
 | `test/domain/scheduler_periodi_non_lavorativi_test.dart` | nei giorni di stop lo scheduler non propone nulla e non sposta la periodicità |
 | `test/domain/scheduler_fascia_test.dart` | fascia scelta per ogni slot |
@@ -55,6 +56,7 @@ flutter test integration_test/app_smoke_test.dart -d windows --dart-define-from-
 | `test/presentation/gestisci_nuovo_appuntamento_fascia_test.dart` | scelto il medico, la tendina fascia compare senza toccare la data |
 | `test/presentation/distretti_dialog_test.dart` | in modifica ci sono Nome e Descrizione, precompilati |
 | `test/presentation/home_sincronizza_test.dart` | "Sincronizza" legge tutte le tabelle, distingue cache offline ed errore non di rete |
+| `test/presentation/icona_natale_test.dart` | l'addobbo natalizio è al centro della AppBar solo dal 21/12 al 6/01; fuori periodo è assente e non occupa spazio |
 | `test/presentation/invalidate_tables_test.dart` | `invalidateTables` non solleva e si può richiamare più volte, anche su tabelle sconosciute |
 | `test/presentation/preferenze_utente_test.dart` | le preferenze sopravvivono al riavvio, hanno un default e sono separate per utente |
 | `test/presentation/appuntamento_dettaglio_test.dart` | dettaglio completo; archivia/sposta; prefissare; il vecchio cambia stato solo dopo conferma; `fatto` in sola lettura; annotazioni distinte dal medico |

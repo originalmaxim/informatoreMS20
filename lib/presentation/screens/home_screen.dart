@@ -19,6 +19,7 @@ import 'package:informatoreMS20/presentation/screens/aree_screen.dart';
 import 'package:informatoreMS20/presentation/screens/periodi_non_lavorativi_screen.dart';
 import 'package:informatoreMS20/presentation/screens/prodotti_screen.dart';
 import 'package:informatoreMS20/presentation/screens/storico_full_screen.dart';
+import 'package:informatoreMS20/presentation/widgets/icona_natale.dart';
 
 class HomeScreen extends ConsumerWidget {
   const HomeScreen({super.key});
@@ -29,6 +30,10 @@ class HomeScreen extends ConsumerWidget {
       appBar: AppBar(
         // Niente titolo: il marchio sta già grande nell'intestazione della
         // dashboard, sotto la barra. Ripeterlo qui lo mostrava due volte.
+        // Al centro, solo nel periodo 21/12–6/01, compare l'addobbo natalizio;
+        // fuori stagione il widget è vuoto e non sposta nulla.
+        centerTitle: true,
+        title: const IconaNatalizia(),
         actions: const [SincronizzaButton(), SizedBox(width: 8)],
       ),
       drawer: const AppDrawer(),
@@ -50,7 +55,7 @@ class HomeScreen extends ConsumerWidget {
 /// [versioneApp] con mese, giorno, ora e minuti del momento. Il valore non si
 /// calcola a runtime: è scritto qui, così resta la data della build in cui la
 /// modifica è entrata.
-const String versioneApp = '2.0.12181210';
+const String versioneApp = '2.0.12251009';
 
 /// Marchio AQUAVIS completo (riga "AQUAVIS" + sottotitolo), con le
 /// proporzioni del file: si adatta alla larghezza disponibile.

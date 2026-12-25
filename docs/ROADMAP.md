@@ -6,7 +6,7 @@ sezione è la più importante: evita che una sessione futura riproponga scelte g
 Aggiornare questo file **nello stesso commit** della modifica: una funzionalità finita passa da
 "In corso/Da fare" a "Fatto"; una scelta scartata va in "Deciso di NON fare" con il motivo.
 
-Stato al **2026-12-18**.
+Stato al **2026-12-25**.
 
 ## Fatto
 
@@ -44,6 +44,8 @@ Stato al **2026-12-18**.
   dalla scheda del medico, tutte le visite salvate (anche future, senza proposti) con
   intestazione anagrafica e popup delle fasce.
 - **Stamp di versione** `2.0.mmgghhmm` nella Home.
+- **Addobbo natalizio** in Home: palline di Natale e foglie d'agrifoglio al centro della AppBar
+  dal 21/12 al 6/01 (estremi inclusi), assente fuori dal periodo.
 
 ## In corso / da chiudere
 

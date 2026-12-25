@@ -67,5 +67,7 @@ flutter:
 
   # Marchio AQUAVIS: `aquavis_titolo.svg` = riga "AQUAVIS" (lettere + gocce),
   # senza il sottotitolo del logo completo; `aquavis_gocce.svg` = solo le gocce.
+  # `assets/natale/` = addobbo mostrato in Home dal 21/12 al 6/01.
   assets:
     - assets/logo/
+    - assets/natale/

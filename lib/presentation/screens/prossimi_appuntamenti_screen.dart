@@ -737,6 +737,39 @@ class _FiltroDaMedicoDialogState
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
+            // Le due scorciatoie stanno in cima, sopra i criteri: sono le
+            // azioni rapide della finestra e in fondo, come `TextButton`,
+            // passavano inosservate. `Wrap` invece di `Row`: a 360 px le due
+            // voci possono andare a capo senza traboccare. `tonal` le stacca
+            // dal fondo senza competere con "Filtra".
+            SizedBox(
+              width: double.maxFinite,
+              child: Wrap(
+                alignment: WrapAlignment.center,
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  FilledButton.tonalIcon(
+                    onPressed: () => setState(() {
+                      _distretto = distrettoDisponibile;
+                      _area = areaDisponibile;
+                      _zona = zonaDisponibile;
+                    }),
+                    icon: const Icon(Icons.done_all_rounded, size: 18),
+                    label: const Text('Spunta tutto'),
+                  ),
+                  // Stessa schermata di Pianifica e della scheda medico. Il
+                  // popup resta aperto sotto, così tornando indietro le
+                  // spunte sono ancora lì.
+                  FilledButton.tonalIcon(
+                    onPressed: _apriStorico,
+                    icon: const Icon(Icons.history_rounded, size: 18),
+                    label: const Text('Storico'),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 8),
             riga(
               titolo: 'Distretto',
               valore: distretto?.campoDescrittivo,
@@ -760,33 +793,6 @@ class _FiltroDaMedicoDialogState
               disponibile: zonaDisponibile,
               icona: Icons.map_rounded,
               onChanged: (v) => setState(() => _zona = v),
-            ),
-            const SizedBox(height: 8),
-            // Due scorciatoie affiancate: spuntare i tre criteri in un tocco
-            // e aprire lo storico del medico. `Wrap` invece di `Row`: a 360 px
-            // le due voci possono andare a capo senza traboccare.
-            Wrap(
-              alignment: WrapAlignment.center,
-              spacing: 4,
-              children: [
-                TextButton.icon(
-                  onPressed: () => setState(() {
-                    _distretto = distrettoDisponibile;
-                    _area = areaDisponibile;
-                    _zona = zonaDisponibile;
-                  }),
-                  icon: const Icon(Icons.done_all_rounded, size: 18),
-                  label: const Text('Spunta tutto'),
-                ),
-                // Stessa schermata di Pianifica e della scheda medico. Il
-                // popup resta aperto sotto, così tornando indietro le spunte
-                // sono ancora lì.
-                TextButton.icon(
-                  onPressed: _apriStorico,
-                  icon: const Icon(Icons.history_rounded, size: 18),
-                  label: const Text('Storico'),
-                ),
-              ],
             ),
           ],
         ),
